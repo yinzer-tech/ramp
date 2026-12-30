@@ -1,0 +1,12 @@
+[package]
+name = "preview"
+description = "Ramp's screens in a window on a computer, and as picture files"
+version.workspace = true
+edition.workspace = true
+license-file.workspace = true
+publish.workspace = true
+
+[dependencies]
+libc = "0.2"
+minifb = "0.29"
+ui = { path = "../ui" }

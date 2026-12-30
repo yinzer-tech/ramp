@@ -1,0 +1,22 @@
+#!/bin/sh
+# Every check, side by side. Needs Docker, and retroarch/build.sh to have run.
+set -eu
+cd "$(dirname "$0")/.."
+./build.sh
+logs=$(mktemp -d)
+check() {
+	name=$1; shift
+	if "$@" > "$logs/$name" 2>&1; then echo "passed: $name"; else echo "FAILED: $name"; cat "$logs/$name"; return 1; fi
+}
+linux="--target aarch64-unknown-linux-musl"
+pids=
+check format cargo fmt --check & pids="$pids $!"
+(check tests cargo test -q --workspace && check lint cargo clippy -q --workspace --all-targets -- -D warnings &&
+	check lint-flip cargo clippy -q -p session -p device $linux -- -D warnings) & pids="$pids $!"
+check package test/package & pids="$pids $!"
+check start test/start & pids="$pids $!"
+check game test/game & pids="$pids $!"
+failed=0
+for pid in $pids; do wait "$pid" || failed=1; done
+rm -r "$logs"
+exit $failed

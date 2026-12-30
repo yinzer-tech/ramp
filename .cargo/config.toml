@@ -1,0 +1,6 @@
+# Rust's own linker is enough for our programs: no C toolchain needed.
+[target.aarch64-unknown-linux-musl]
+linker = "rust-lld"
+
+[target.armv7-unknown-linux-musleabihf]
+linker = "rust-lld"

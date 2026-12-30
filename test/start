@@ -1,0 +1,24 @@
+#!/bin/sh
+# Start the packed card the way stock does, in a container made to look like a
+# Flip but without a screen. The menu can't open, so this checks what happens
+# when it keeps failing.
+set -eu
+cd "$(dirname "$0")/.."
+docker run --rm --privileged -v "$PWD/build/zip:/zip:ro" ramp-build-arm64 sh -c '
+set -eu
+echo "CPU part : 0xd05" > /tmp/cpu && mount --bind /tmp/cpu /proc/cpuinfo
+printf "#!/bin/sh\necho off >> /tmp/ended\n" > /bin/poweroff && chmod +x /bin/poweroff
+fail() { echo "FAILED: $1"; cat /card/Saves/Yinz/log.txt; exit 1; }
+for entry in miyoo355/app/MainUI .tmp_update/updater; do
+	rm -rf /card /tmp/ended && cp -R /zip /card
+	"/card/$entry"
+	[ "$(cat /tmp/ended)" = off ] || fail "$entry: did not switch off"
+	[ "$(grep -c "The menu ended by itself" /card/Saves/Yinz/log.txt)" = 3 ] || fail "$entry: not tried 3 times"
+done
+mkdir -p /usr/miyoo/bin
+printf "#!/bin/sh\necho stock >> /tmp/ended\n" > /usr/miyoo/bin/MainUI && chmod +x /usr/miyoo/bin/MainUI
+rm /tmp/ended && /card/miyoo355/app/MainUI
+[ "$(cat /tmp/ended)" = stock ] || fail "did not open the stock menu"
+[ -f /card/Saves/Yinz/log-before.txt ] || fail "the last log was not kept"
+echo "ok: both ways in, three tries, stock menu, switching off"
+'

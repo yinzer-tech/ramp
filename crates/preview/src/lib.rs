@@ -1,0 +1,131 @@
+//! A made-up card, and the pictures taken of it.
+
+use std::fs;
+use std::path::{Path, PathBuf};
+
+use ui::{Align, App, Button, Canvas, Color, Pixmap, Status, THEMES};
+
+const GAMES: [(&str, &str, &[&str]); 9] = [
+    (
+        "GB",
+        "gb",
+        &[
+            "Allegheny Quest",
+            "Block Drop",
+            "Incline Runner",
+            "No Box Art Here",
+            "Pierogi Panic",
+            "Steel Valley",
+            "The Extremely Long Adventure of the Last Streetcar to Mount Washington (USA, Europe) (Rev 1)",
+            "Three Rivers Racing",
+            "Zelienople",
+            "ポケットの冒険",
+            "口袋冒險",
+        ],
+    ),
+    ("GBC", "gbc", &["Color Caves", "Fern Hollow"]),
+    ("GBA", "gba", &["Advance Bridge", "Fort Pitt Tactics", "Golden Triangle"]),
+    ("FC", "nes", &["Brick Alley", "River Raiders"]),
+    ("SFC", "sfc", &["Star Smelter", "Super Tunnel"]),
+    ("MD", "md", &["Blast Furnace", "Turbo Trolley"]),
+    ("MS", "sms", &["Master of the Mon"]),
+    ("GG", "gg", &["Pocket Parkway"]),
+    ("PS", "chd", &["City of Bridges", "Smoke and Iron"]),
+];
+
+/// Fill `card` with empty games, drawn box art and two apps.
+pub fn sample_card(card: &Path) -> std::io::Result<()> {
+    let mut n = 0u32;
+    for (folder, extension, names) in GAMES {
+        let art = card.join("Roms").join(folder).join("Imgs");
+        fs::create_dir_all(&art)?;
+        for name in names {
+            fs::write(card.join("Roms").join(folder).join(format!("{name}.{extension}")), [0])?;
+            n += 1;
+            if *name == "No Box Art Here" {
+                continue;
+            }
+            let (w, h) = [(300, 300), (220, 300), (300, 210)][n as usize % 3];
+            let mut c = Canvas::new(w, h);
+            // Layout units on a small canvas: 480 high, whatever its size.
+            let shade = |by: u32| (70 + n * by % 90) as u8;
+            c.clear(Color::from_rgba8(shade(47), shade(83), shade(29), 255));
+            let (white, middle) = (Color::WHITE, c.width / 2.0);
+            for (i, word) in name.split(' ').take(3).enumerate() {
+                c.text(word, middle, 180.0 + 60.0 * i as f32, 46.0, white, Align::Center);
+            }
+            let png = c.pixmap.encode_png().map_err(std::io::Error::other)?;
+            fs::write(art.join(format!("{name}.png")), png)?;
+        }
+    }
+    for (folder, about) in [
+        ("RetroArch", r#"{"description": "Emulator settings and tools"}"#),
+        ("File", r#"{"name": "Files", "description": "Copy, move and delete files on the card"}"#),
+    ] {
+        let app = card.join("Apps").join(folder);
+        fs::create_dir_all(&app)?;
+        fs::write(app.join("launch.sh"), "#!/bin/sh\n")?;
+        fs::write(app.join("app.json"), about)?;
+    }
+    Ok(())
+}
+
+pub fn about() -> Vec<(String, String)> {
+    let row = |a: &str, b: &str| (a.to_owned(), b.to_owned());
+    vec![row("Device", "Preview"), row("Yinz version", env!("CARGO_PKG_VERSION"))]
+}
+
+/// Draw every screen at both sizes in both themes: (file name, picture).
+pub fn shots(work: &Path) -> std::io::Result<Vec<(String, Pixmap)>> {
+    use Button::*;
+    let status = Status { hour: 8, minute: 56, battery: Some(87), charging: false };
+    let mut out = Vec::new();
+    for theme in THEMES {
+        for (width, height) in [(640, 480), (752, 560)] {
+            let card: PathBuf = work.join(format!("{theme}-{width}"));
+            if card.exists() {
+                fs::remove_dir_all(&card)?;
+            }
+            fs::create_dir_all(card.join("Saves/Yinz"))?;
+            fs::write(card.join("Saves/Yinz/settings.json"), format!("{{\"theme\": \"{theme}\"}}"))?;
+            let mut canvas = Canvas::new(width, height);
+            let mut app = App::new(&card, about());
+            let mut take = |app: &App, name: &str, status: &Status, ms: u64| {
+                app.draw(&mut canvas, status, ms);
+                out.push((format!("{theme} {width}x{height} {name}.png"), canvas.pixmap.clone()));
+            };
+            let go = |app: &mut App, buttons: &[Button]| {
+                for b in buttons {
+                    app.press(*b, 0);
+                }
+            };
+            go(&mut app, &[A]);
+            take(&app, "empty", &status, 0);
+
+            sample_card(&card)?;
+            let mut app = App::new(&card, about());
+            take(&app, "home", &status, 0);
+            go(&mut app, &[Right, Right, A]);
+            take(&app, "systems", &status, 0);
+            go(&mut app, &[A, Down, X]);
+            take(&app, "games", &status, 0);
+            go(&mut app, &[Down, Down]);
+            take(&app, "games no art", &Status { battery: Some(12), ..status }, 0);
+            go(&mut app, &[Down, Down, Down]);
+            take(&app, "games long name", &Status { battery: Some(55), charging: true, ..status }, 6000);
+            go(&mut app, &[Down, Down, Down, Down]);
+            take(&app, "games last", &status, 0);
+            go(&mut app, &[A, B, B, Left, Left, A]);
+            take(&app, "recents", &status, 0);
+            go(&mut app, &[B, Left, Left, A]);
+            take(&app, "apps", &status, 0);
+            go(&mut app, &[B, Right, A, Down]);
+            take(&app, "settings", &status, 0);
+            go(&mut app, &[Down, Down, A]);
+            take(&app, "about", &status, 0);
+            app.draw_goodbye(&mut canvas);
+            out.push((format!("{theme} {width}x{height} goodbye.png"), canvas.pixmap.clone()));
+        }
+    }
+    Ok(out)
+}

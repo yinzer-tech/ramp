@@ -1,0 +1,567 @@
+//! Ramp's screens. `App` holds what is open and selected. The caller sends it
+//! button presses, carries out the `Action` it returns, and asks it to draw.
+
+mod canvas;
+mod library;
+mod store;
+mod theme;
+
+use std::path::{Path, PathBuf};
+
+pub use canvas::{Align, Canvas};
+pub use library::{CONSOLES, Console, Game};
+pub use resvg::tiny_skia::{Color, Pixmap};
+use serde::{Deserialize, Serialize};
+pub use store::Settings;
+pub use theme::THEMES;
+
+use library::App as CardApp;
+use theme::Palette;
+
+const TOP: f32 = 60.0;
+const BOTTOM: f32 = 420.0;
+const MARGIN: f32 = 20.0;
+const LIST_TOP: f32 = 66.0;
+const ROW: f32 = 37.0;
+const LIST_ROWS: usize = 9;
+const APP_ROW: f32 = 63.0;
+const APP_ROWS: usize = 5;
+const GRID_COLS: usize = 4;
+const GRID_ROWS: usize = 2;
+const ART: f32 = 280.0;
+const MAX_RECENTS: usize = 50;
+const MAX_VOLUME: u8 = 20;
+const MAX_BRIGHTNESS: u8 = 10;
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Button {
+    Up,
+    Down,
+    Left,
+    Right,
+    A,
+    B,
+    X,
+}
+
+/// Something only the device can do.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Action {
+    Play(Game),
+    /// Run launch.sh in this folder.
+    RunApp(PathBuf),
+    /// Settings changed: apply the volume and brightness.
+    Apply(Settings),
+    PowerOff,
+}
+
+/// What the top bar shows.
+#[derive(Clone, Default, PartialEq)]
+pub struct Status {
+    pub hour: u8,
+    pub minute: u8,
+    /// Percent, if known.
+    pub battery: Option<u8>,
+    pub charging: bool,
+}
+
+#[derive(Clone, Copy, Deserialize, PartialEq, Serialize)]
+enum Screen {
+    Home,
+    Recents,
+    Favorites,
+    Systems,
+    /// Index into `App::systems`.
+    Games(usize),
+    Apps,
+    Settings,
+    About,
+}
+
+const HOME: [(&str, &str, Screen); 5] = [
+    ("Recents", "home-recent", Screen::Recents),
+    ("Favorites", "home-favorite", Screen::Favorites),
+    ("Games", "home-game", Screen::Systems),
+    ("Apps", "home-app", Screen::Apps),
+    ("Settings", "home-setting", Screen::Settings),
+];
+
+const SETTINGS: [&str; 5] = ["Volume", "Brightness", "Theme", "About This Device", "Power Off"];
+
+#[derive(Deserialize, Serialize)]
+struct View {
+    screen: Screen,
+    cursor: usize,
+    /// First row on the screen.
+    top: usize,
+}
+
+pub struct App {
+    card: PathBuf,
+    settings: Settings,
+    palette: Palette,
+    recents: Vec<Game>,
+    favorites: Vec<Game>,
+    systems: Vec<(&'static Console, Vec<Game>)>,
+    apps: Vec<CardApp>,
+    about: Vec<(String, String)>,
+    /// Open screens, the visible one last. Never empty.
+    views: Vec<View>,
+    /// When the selection last moved, in the caller's milliseconds.
+    moved_at: u64,
+}
+
+impl App {
+    /// `card` is the SD card's folder. `about` is what About This Device lists.
+    pub fn new(card: &Path, about: Vec<(String, String)>) -> Self {
+        let settings: Settings = store::load(&card.join("Saves/Yinz/settings.json"));
+        let games = |name: &str| -> Vec<Game> {
+            let files: Vec<String> = store::load(&card.join("Saves/Yinz").join(name));
+            files.iter().filter_map(|f| Game::from_file(f)).collect()
+        };
+        Self {
+            palette: theme::palette(&settings.theme),
+            recents: games("recents.json"),
+            favorites: games("favorites.json"),
+            systems: library::games(&card.join("Roms")),
+            apps: library::apps(&card.join("Apps")),
+            views: vec![View { screen: Screen::Home, cursor: 0, top: 0 }],
+            card: card.to_owned(),
+            moved_at: 0,
+            settings,
+            about,
+        }
+    }
+
+    pub fn settings(&self) -> &Settings {
+        &self.settings
+    }
+
+    /// Which screens are open, for `restore` after a game.
+    pub fn place(&self) -> String {
+        serde_json::to_string(&self.views).expect("plain data")
+    }
+
+    /// Go back to a place. Anything that no longer fits is ignored.
+    pub fn restore(&mut self, place: &str) {
+        let Ok(views) = serde_json::from_str::<Vec<View>>(place) else { return };
+        let fits = |v: &View| !matches!(v.screen, Screen::Games(n) if n >= self.systems.len());
+        if !views.is_empty() && views.iter().all(fits) {
+            self.views = views;
+            self.keep_in_view();
+        }
+    }
+
+    fn view(&self) -> &View {
+        self.views.last().expect("a screen is always open")
+    }
+
+    /// The games a screen lists.
+    fn games(&self, screen: Screen) -> &[Game] {
+        match screen {
+            Screen::Recents => &self.recents,
+            Screen::Favorites => &self.favorites,
+            Screen::Games(n) => &self.systems[n].1,
+            _ => &[],
+        }
+    }
+
+    fn count(&self, screen: Screen) -> usize {
+        match screen {
+            Screen::Home => HOME.len(),
+            Screen::Recents | Screen::Favorites | Screen::Games(_) => self.games(screen).len(),
+            Screen::Systems => self.systems.len(),
+            Screen::Apps => self.apps.len(),
+            Screen::Settings => SETTINGS.len(),
+            Screen::About => self.about.len(),
+        }
+    }
+
+    fn title(&self, screen: Screen) -> &'static str {
+        match screen {
+            Screen::Home => "Yinz",
+            Screen::Recents => "Recents",
+            Screen::Favorites => "Favorites",
+            Screen::Systems => "Games",
+            Screen::Games(n) => self.systems[n].0.name,
+            Screen::Apps => "Apps",
+            Screen::Settings => "Settings",
+            Screen::About => "About This Device",
+        }
+    }
+
+    /// Handle a button. `ms` is any clock that only goes forward.
+    pub fn press(&mut self, button: Button, ms: u64) -> Option<Action> {
+        self.moved_at = ms;
+        let View { screen, cursor, .. } = *self.view();
+        match button {
+            Button::A => return self.open(screen, cursor),
+            Button::B => {
+                if self.views.len() > 1 {
+                    self.views.pop();
+                }
+            }
+            Button::X => {
+                if let Some(game) = self.games(screen).get(cursor).cloned() {
+                    self.toggle_favorite(game);
+                }
+            }
+            Button::Left | Button::Right if screen == Screen::Settings => {
+                return self.adjust(cursor, button == Button::Right);
+            }
+            _ => self.step(button),
+        }
+        self.keep_in_view();
+        None
+    }
+
+    fn open(&mut self, screen: Screen, cursor: usize) -> Option<Action> {
+        let next = match screen {
+            Screen::Home => HOME[cursor].2,
+            Screen::Systems if cursor < self.systems.len() => Screen::Games(cursor),
+            Screen::Recents | Screen::Favorites | Screen::Games(_) => {
+                let game = self.games(screen).get(cursor)?.clone();
+                self.recents.retain(|g| g.file != game.file);
+                self.recents.insert(0, game.clone());
+                self.recents.truncate(MAX_RECENTS);
+                self.save_games("recents.json", &self.recents);
+                if screen == Screen::Recents {
+                    // The game moved to the top; follow it.
+                    let view = self.views.last_mut().expect("a screen is always open");
+                    (view.cursor, view.top) = (0, 0);
+                }
+                return Some(Action::Play(game));
+            }
+            Screen::Apps => return self.apps.get(cursor).map(|a| Action::RunApp(a.folder.clone())),
+            Screen::Settings => match SETTINGS[cursor] {
+                "Theme" => return self.adjust(cursor, true),
+                "About This Device" => Screen::About,
+                "Power Off" => return Some(Action::PowerOff),
+                _ => return None,
+            },
+            _ => return None,
+        };
+        self.views.push(View { screen: next, cursor: 0, top: 0 });
+        None
+    }
+
+    fn adjust(&mut self, row: usize, up: bool) -> Option<Action> {
+        let step = |value: u8, min: u8, max: u8| if up { (value + 1).min(max) } else { value.max(min + 1) - 1 };
+        let before = self.settings.clone();
+        match SETTINGS[row] {
+            "Volume" => self.settings.volume = step(before.volume, 0, MAX_VOLUME),
+            "Brightness" => self.settings.brightness = step(before.brightness, 1, MAX_BRIGHTNESS),
+            "Theme" => {
+                let now = THEMES.iter().position(|t| *t == before.theme).unwrap_or(0);
+                let by = if up { 1 } else { THEMES.len() - 1 };
+                self.settings.theme = THEMES[(now + by) % THEMES.len()].to_owned();
+                self.palette = theme::palette(&self.settings.theme);
+            }
+            _ => {}
+        }
+        if self.settings == before {
+            return None;
+        }
+        self.save("settings.json", &self.settings);
+        Some(Action::Apply(self.settings.clone()))
+    }
+
+    fn toggle_favorite(&mut self, game: Game) {
+        if self.is_favorite(&game) {
+            self.favorites.retain(|g| g.file != game.file);
+        } else {
+            self.favorites.push(game);
+            self.favorites.sort_by_cached_key(|g| g.name.to_lowercase());
+        }
+        self.save_games("favorites.json", &self.favorites);
+    }
+
+    fn is_favorite(&self, game: &Game) -> bool {
+        self.favorites.iter().any(|g| g.file == game.file)
+    }
+
+    fn save_games(&self, name: &str, games: &[Game]) {
+        self.save(name, &games.iter().map(|g| &g.file).collect::<Vec<_>>());
+    }
+
+    fn save<T: serde::Serialize>(&self, name: &str, value: &T) {
+        // A full or locked card must not stop anyone playing.
+        if let Err(error) = store::save(&self.card.join("Saves/Yinz").join(name), value) {
+            eprintln!("Can't save {name}: {error}");
+        }
+    }
+
+    /// Move the selection with the direction buttons.
+    fn step(&mut self, button: Button) {
+        let View { screen, cursor, .. } = *self.view();
+        let count = self.count(screen);
+        if count == 0 {
+            return;
+        }
+        let last = count - 1;
+        let to = match (screen, button) {
+            (Screen::Home, Button::Left) | (_, Button::Up) if screen != Screen::Systems && cursor == 0 => {
+                if screen == Screen::Home && button == Button::Up { 0 } else { last }
+            }
+            (Screen::Home, Button::Left) => cursor - 1,
+            (Screen::Home, Button::Right) => (cursor + 1) % count,
+            (Screen::Home, _) => cursor,
+            (Screen::Systems, Button::Left) => cursor.saturating_sub(1),
+            (Screen::Systems, Button::Right) => (cursor + 1).min(last),
+            (Screen::Systems, Button::Up) => cursor.checked_sub(GRID_COLS).unwrap_or(cursor),
+            // Into a short last row, land on its last item.
+            (Screen::Systems, _) if cursor / GRID_COLS < last / GRID_COLS => (cursor + GRID_COLS).min(last),
+            (Screen::Systems, _) => cursor,
+            (_, Button::Up) => cursor - 1,
+            (_, Button::Down) => (cursor + 1) % count,
+            (_, Button::Left) => cursor.saturating_sub(self.rows(screen)),
+            (_, _) => (cursor + self.rows(screen)).min(last),
+        };
+        self.views.last_mut().expect("a screen is always open").cursor = to;
+    }
+
+    fn rows(&self, screen: Screen) -> usize {
+        if screen == Screen::Apps { APP_ROWS } else { LIST_ROWS }
+    }
+
+    fn keep_in_view(&mut self) {
+        let screen = self.view().screen;
+        let count = self.count(screen);
+        let rows = self.rows(screen);
+        let view = self.views.last_mut().expect("a screen is always open");
+        view.cursor = view.cursor.min(count.saturating_sub(1));
+        let (row, rows) = match screen {
+            Screen::Systems => (view.cursor / GRID_COLS, GRID_ROWS),
+            _ => (view.cursor, rows),
+        };
+        view.top = view.top.clamp((row + 1).saturating_sub(rows), row);
+    }
+
+    pub fn draw(&self, c: &mut Canvas, status: &Status, ms: u64) {
+        let p = &self.palette;
+        let view = self.view();
+        let screen = view.screen;
+        c.clear(p.bg);
+        match screen {
+            Screen::Home => self.draw_home(c),
+            Screen::Systems => self.draw_systems(c),
+            Screen::Apps => self.draw_apps(c, ms),
+            Screen::Settings | Screen::About => self.draw_settings(c),
+            _ => self.draw_games(c, ms),
+        }
+
+        c.rect(0.0, TOP - 1.0, c.width, 1.0, p.line);
+        c.rect(0.0, BOTTOM, c.width, 1.0, p.line);
+        c.text(self.title(screen), c.width / 2.0, 30.0, 20.0, p.text, Align::Center);
+        let (hour, half) = (status.hour % 12, if status.hour < 12 { "AM" } else { "PM" });
+        let time = format!("{}:{:02} {half}", if hour == 0 { 12 } else { hour }, status.minute);
+        c.text(&time, MARGIN, 30.0, 18.0, p.quiet, Align::Left);
+        if let Some(level) = status.battery {
+            c.text(&level.to_string(), c.width - MARGIN, 30.0, 18.0, p.quiet, Align::Right);
+            self.draw_battery(c, level, status.charging);
+        }
+
+        let mut x = MARGIN;
+        for (button, word) in self.hints() {
+            c.panel([x, 438.0, 24.0, 24.0], 12.0, p.raised, None);
+            c.text(button, x + 12.0, 450.0, 13.0, p.text, Align::Center);
+            c.text(word, x + 30.0, 450.0, 18.0, p.quiet, Align::Left);
+            x += 30.0 + c.measure(word, 18.0) + 16.0;
+        }
+        let count = self.count(screen);
+        if count > 0 && screen != Screen::Home && screen != Screen::About {
+            let total = format!("/{count}");
+            let right = c.width - MARGIN;
+            c.text(&total, right, 450.0, 18.0, p.muted, Align::Right);
+            let at = right - c.measure(&total, 18.0);
+            c.text(&(view.cursor + 1).to_string(), at, 450.0, 18.0, p.text, Align::Right);
+        }
+    }
+
+    fn hints(&self) -> Vec<(&'static str, &'static str)> {
+        let View { screen, cursor, .. } = *self.view();
+        let a = match screen {
+            Screen::Home => "Open",
+            _ if self.count(screen) == 0 => "",
+            Screen::Systems | Screen::Apps => "Open",
+            Screen::Recents | Screen::Favorites | Screen::Games(_) => "Play",
+            Screen::Settings => ["", "", "Change", "Open", "Turn Off"][cursor],
+            Screen::About => "",
+        };
+        let mut hints = Vec::new();
+        if !a.is_empty() {
+            hints.push(("A", a));
+        }
+        if screen != Screen::Home {
+            hints.push(("B", "Back"));
+        }
+        if let Some(game) = self.games(screen).get(cursor) {
+            hints.push(("X", if self.is_favorite(game) { "Unfavorite" } else { "Favorite" }));
+        }
+        hints
+    }
+
+    fn draw_battery(&self, c: &mut Canvas, level: u8, charging: bool) {
+        let p = &self.palette;
+        let color = if charging {
+            p.good
+        } else if level <= 20 {
+            p.bad
+        } else {
+            p.quiet
+        };
+        let x = c.width - MARGIN - c.measure("100", 18.0) - 42.0;
+        c.panel([x, 22.0, 26.0, 16.0], 4.5, color, None);
+        c.panel([x + 2.0, 24.0, 22.0, 12.0], 3.0, p.bg, None);
+        c.rect(x + 28.0, 27.0, 2.5, 6.0, color);
+        let fill = 20.0 * f32::from(level.min(100)) / 100.0;
+        if fill >= 1.0 {
+            c.rect(x + 3.0, 25.0, fill, 10.0, color);
+        }
+        if charging {
+            c.icon("bolt", p.text, x + 13.0, 30.0, 24.0, 0.0);
+        }
+    }
+
+    fn draw_home(&self, c: &mut Canvas) {
+        let p = &self.palette;
+        let column = c.width / HOME.len() as f32;
+        for (n, (name, drawing, _)) in HOME.iter().enumerate() {
+            let x = column * (n as f32 + 0.5);
+            let selected = n == self.view().cursor;
+            if selected {
+                c.panel([x - 55.0, 168.0, 110.0, 110.0], 22.0, p.panel, None);
+            }
+            c.icon(drawing, if selected { p.accent } else { p.quiet }, x, 223.0, 74.0, 2.2);
+            c.text(name, x, 298.0, 20.0, if selected { p.text } else { p.quiet }, Align::Center);
+        }
+    }
+
+    fn draw_systems(&self, c: &mut Canvas) {
+        let p = &self.palette;
+        if self.systems.is_empty() {
+            return self.draw_empty(c, "No games yet", "Put them in the Roms folder on the card");
+        }
+        let view = self.view();
+        let column = (c.width - 20.0) / GRID_COLS as f32;
+        let first = view.top * GRID_COLS;
+        for (n, (console, _)) in self.systems.iter().enumerate().skip(first).take(GRID_COLS * GRID_ROWS) {
+            let at = n - first;
+            let x = 10.0 + column * ((at % GRID_COLS) as f32 + 0.5);
+            let y = 68.0 + (at / GRID_COLS) as f32 * 176.0;
+            let selected = n == view.cursor;
+            if selected {
+                c.panel([x - 74.0, y, 148.0, 168.0], 14.0, p.panel, Some(p.accent));
+            }
+            c.icon(console.drawing(), if selected { p.accent } else { p.quiet }, x, y + 72.0, 84.0, 2.0);
+            c.text(console.name, x, y + 142.0, 17.0, if selected { p.text } else { p.quiet }, Align::Center);
+        }
+    }
+
+    fn draw_games(&self, c: &mut Canvas, ms: u64) {
+        let p = &self.palette;
+        let view = self.view();
+        let games = self.games(view.screen);
+        if games.is_empty() {
+            let (title, help) = if view.screen == Screen::Recents {
+                ("Nothing played yet", "Games you play show up here")
+            } else {
+                ("No favorites yet", "Press X on a game to add it")
+            };
+            return self.draw_empty(c, title, help);
+        }
+        let list = c.width - ART - 10.0;
+        for (n, game) in games.iter().enumerate().skip(view.top).take(LIST_ROWS) {
+            let y = LIST_TOP + (n - view.top) as f32 * ROW;
+            let selected = n == view.cursor;
+            if selected {
+                self.draw_selection(c, y, list, ROW);
+            }
+            let mut room = list - MARGIN * 2.0;
+            if view.screen != Screen::Favorites && self.is_favorite(game) {
+                room -= 22.0;
+                c.icon("star", if selected { p.accent } else { p.muted }, list - 20.0, y + ROW / 2.0, 20.0, 2.6);
+            }
+            let color = if selected { p.text } else { p.quiet };
+            let slide = selected.then(|| ms.saturating_sub(self.moved_at));
+            c.text_in(&game.name, MARGIN, y + ROW / 2.0, 22.0, color, room, slide);
+        }
+        if let Some(art) = games[view.cursor].art(&self.card.join("Roms")) {
+            c.art(&art, list, (TOP + BOTTOM - ART) / 2.0, ART);
+        }
+    }
+
+    fn draw_apps(&self, c: &mut Canvas, ms: u64) {
+        let p = &self.palette;
+        if self.apps.is_empty() {
+            return self.draw_empty(c, "No apps", "Apps go in the Apps folder on the card");
+        }
+        let view = self.view();
+        for (n, app) in self.apps.iter().enumerate().skip(view.top).take(APP_ROWS) {
+            let y = LIST_TOP + (n - view.top) as f32 * APP_ROW;
+            let selected = n == view.cursor;
+            if selected {
+                self.draw_selection(c, y, c.width, APP_ROW);
+            }
+            let room = c.width - 100.0 - MARGIN;
+            let slide = selected.then(|| ms.saturating_sub(self.moved_at));
+            let color = if selected { p.text } else { p.quiet };
+            c.icon(app.drawing, p.accent, 50.0, y + APP_ROW / 2.0, 44.0, 2.4);
+            let name_y = if app.description.is_empty() { APP_ROW / 2.0 } else { 20.0 };
+            c.text_in(&app.name, 100.0, y + name_y, 22.0, color, room, slide);
+            c.text_in(&app.description, 100.0, y + 45.0, 17.0, p.quiet, room, slide);
+        }
+    }
+
+    fn draw_settings(&self, c: &mut Canvas) {
+        let p = &self.palette;
+        let view = self.view();
+        let right = c.width - MARGIN;
+        if view.screen == Screen::About {
+            for (n, (name, value)) in self.about.iter().enumerate() {
+                let y = LIST_TOP + (n as f32 + 0.5) * ROW;
+                c.text(name, MARGIN, y, 22.0, p.quiet, Align::Left);
+                c.text(value, right, y, 22.0, p.text, Align::Right);
+            }
+            return;
+        }
+        let values =
+            [self.settings.volume.to_string(), self.settings.brightness.to_string(), self.settings.theme.clone()];
+        for (n, name) in SETTINGS.iter().enumerate() {
+            let y = LIST_TOP + n as f32 * ROW;
+            let middle = y + ROW / 2.0;
+            let selected = n == view.cursor;
+            if selected {
+                self.draw_selection(c, y, c.width, ROW);
+            }
+            let color = if selected { p.text } else { p.quiet };
+            c.text(name, MARGIN, middle, 22.0, color, Align::Left);
+            let Some(value) = values.get(n) else { continue };
+            if selected {
+                let width = c.measure(value, 22.0);
+                c.icon("right", p.quiet, right - 8.0, middle, 18.0, 4.5);
+                c.icon("left", p.quiet, right - width - 42.0, middle, 18.0, 4.5);
+            }
+            c.text(value, right - 25.0, middle, 22.0, color, Align::Right);
+        }
+    }
+
+    fn draw_selection(&self, c: &mut Canvas, y: f32, width: f32, height: f32) {
+        c.rect(0.0, y, width, height, self.palette.panel);
+        c.rect(0.0, y, 4.0, height, self.palette.accent);
+    }
+
+    fn draw_empty(&self, c: &mut Canvas, title: &str, help: &str) {
+        c.text(title, c.width / 2.0, 226.0, 22.0, self.palette.text, Align::Center);
+        c.text(help, c.width / 2.0, 258.0, 18.0, self.palette.quiet, Align::Center);
+    }
+
+    /// Shown while the device turns off.
+    pub fn draw_goodbye(&self, c: &mut Canvas) {
+        c.clear(self.palette.bg);
+        c.bridge(self.palette.gold, c.width / 2.0, 240.0, 320.0);
+    }
+}
+
+#[cfg(test)]
+mod tests;

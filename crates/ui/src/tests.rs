@@ -1,0 +1,209 @@
+use std::fs;
+use std::sync::atomic::{AtomicU32, Ordering};
+
+use super::*;
+
+/// A card in a temporary folder, removed afterwards.
+struct Card(PathBuf);
+
+impl Card {
+    fn new(files: &[&str]) -> Self {
+        static NEXT: AtomicU32 = AtomicU32::new(0);
+        let n = NEXT.fetch_add(1, Ordering::Relaxed);
+        let card = Self(std::env::temp_dir().join(format!("ramp-test-{}-{n}", std::process::id())));
+        fs::create_dir_all(&card.0).unwrap();
+        for file in files {
+            card.write(file, "");
+        }
+        card
+    }
+
+    fn write(&self, file: &str, text: &str) {
+        let path = self.0.join(file);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(path, text).unwrap();
+    }
+
+    fn app(&self) -> App {
+        App::new(&self.0, vec![("Version".into(), "1".into())])
+    }
+}
+
+impl Drop for Card {
+    fn drop(&mut self) {
+        let _ = fs::remove_dir_all(&self.0);
+    }
+}
+
+fn press(app: &mut App, buttons: &[Button]) -> Option<Action> {
+    buttons.iter().map(|b| app.press(*b, 0)).last().flatten()
+}
+
+use Button::*;
+
+#[test]
+fn lists_only_playable_games() {
+    let card = Card::new(&[
+        "Roms/GB/b.gb",
+        "Roms/GB/A.GB",
+        "Roms/GB/._A.gb",
+        "Roms/GB/notes.txt",
+        "Roms/GB/Imgs/A.png",
+        "Roms/PS/Disc/c.cue",
+        "Roms/PS/Disc/c.bin",
+        "Roms/UNKNOWN/d.gb",
+    ]);
+    let app = card.app();
+    let names: Vec<_> =
+        app.systems.iter().map(|(c, g)| (c.folder, g.iter().map(|g| g.name.as_str()).collect::<Vec<_>>())).collect();
+    assert_eq!(names, [("GB", vec!["A", "b"]), ("PS", vec!["c"])]);
+    assert!(app.systems[0].1[0].art(&card.0.join("Roms")).is_some());
+    assert!(app.systems[0].1[1].art(&card.0.join("Roms")).is_none());
+}
+
+#[test]
+fn playing_a_game_puts_it_first_in_recents() {
+    let card = Card::new(&["Roms/GB/a.gb", "Roms/GB/b.gb"]);
+    let mut app = card.app();
+    let Some(Action::Play(a)) = press(&mut app, &[Right, Right, A, A, A]) else { panic!("no game") };
+    assert_eq!(a.file, "GB/a.gb");
+    press(&mut app, &[Down, A]);
+    let files: Vec<_> = card.app().recents.iter().map(|g| g.file.clone()).collect();
+    assert_eq!(files, ["GB/b.gb", "GB/a.gb"]);
+    // Playing from Recents reorders it under the selection.
+    let mut app = card.app();
+    press(&mut app, &[A, Down, A]);
+    assert_eq!((app.view().cursor, app.recents[0].file.as_str()), (0, "GB/a.gb"));
+}
+
+#[test]
+fn favorites_are_kept_and_removed() {
+    let card = Card::new(&["Roms/GB/a.gb"]);
+    press(&mut card.app(), &[Right, Right, A, A, X]);
+    let mut app = card.app();
+    assert_eq!(app.favorites.len(), 1);
+    press(&mut app, &[Right, A, X]);
+    assert!(app.favorites.is_empty());
+    assert_eq!(press(&mut app, &[A]), None);
+    assert!(card.app().favorites.is_empty());
+}
+
+#[test]
+fn a_damaged_file_gives_defaults_and_is_kept() {
+    let card = Card::new(&[]);
+    card.write("Saves/Yinz/settings.json", "{\"theme\": \"Yin");
+    card.write("Saves/Yinz/favorites.json", "[1, 2]");
+    let app = card.app();
+    assert_eq!(*app.settings(), Settings::default());
+    assert!(app.favorites.is_empty());
+    assert!(card.0.join("Saves/Yinz/settings.broken").is_file());
+}
+
+#[test]
+fn settings_change_within_limits_and_are_kept() {
+    let card = Card::new(&[]);
+    let mut app = card.app();
+    press(&mut app, &[Left, A]);
+    press(&mut app, &[Right; 30]);
+    assert_eq!(app.settings().volume, MAX_VOLUME);
+    assert_eq!(press(&mut app, &[Right]), None);
+    press(&mut app, &[Down]);
+    press(&mut app, &[Left; 30]);
+    assert_eq!(app.settings().brightness, 1, "the screen never goes fully dark");
+    press(&mut app, &[Down, A]);
+    assert_eq!(app.settings().theme, "Yinz Light");
+    assert_eq!(card.app().settings(), app.settings());
+}
+
+#[test]
+fn selection_stays_on_the_screen() {
+    let files: Vec<String> = (0..25).map(|n| format!("Roms/GB/{n:02}.gb")).collect();
+    let card = Card::new(&files.iter().map(String::as_str).collect::<Vec<_>>());
+    let mut app = card.app();
+    press(&mut app, &[Right, Right, A, A]);
+    for button in [Up, Down, Right, Right, Right, Down, Left, Up, Left, Left, Left, Up, Up] {
+        press(&mut app, &[button]);
+        let view = app.view();
+        assert!(view.cursor < 25 && (view.top..view.top + LIST_ROWS).contains(&view.cursor), "{button:?}");
+    }
+}
+
+#[test]
+fn a_place_is_restored_if_it_still_fits() {
+    let card = Card::new(&["Roms/GB/a.gb", "Roms/GB/b.gb"]);
+    let mut app = card.app();
+    press(&mut app, &[Right, Right, A, A, Down]);
+    let place = app.place();
+    let mut again = card.app();
+    again.restore(&place);
+    assert_eq!(again.place(), place);
+    // One of the two games is gone.
+    fs::remove_file(card.0.join("Roms/GB/b.gb")).unwrap();
+    let mut fewer = card.app();
+    fewer.restore(&place);
+    assert_eq!(fewer.view().cursor, 0);
+    // All of them are.
+    fs::remove_file(card.0.join("Roms/GB/a.gb")).unwrap();
+    let mut none = card.app();
+    for bad in [&place, "", "[]", "nonsense"] {
+        none.restore(bad);
+        assert!(none.view().screen == Screen::Home);
+    }
+}
+
+#[test]
+fn every_screen_survives_every_button() {
+    let full = Card::new(&[
+        "Roms/GB/a.gb",
+        "Roms/GBC/a.gbc",
+        "Roms/GBA/a.gba",
+        "Roms/FC/a.nes",
+        "Roms/SFC/a.sfc",
+        "Roms/MD/a.md",
+        "Apps/RetroArch/launch.sh",
+    ]);
+    for card in [Card::new(&[]), full] {
+        let mut canvas = Canvas::new(640, 480);
+        for start in 0..HOME.len() {
+            // Every sequence of four buttons after opening each home item.
+            for code in 0..7usize.pow(4) {
+                let mut app = App { views: vec![View { screen: Screen::Home, cursor: start, top: 0 }], ..quick(&card) };
+                app.press(A, 0);
+                for n in 0..4 {
+                    app.press([Up, Down, Left, Right, A, B, X][code / 7usize.pow(n) % 7], 0);
+                }
+                let count = app.count(app.view().screen);
+                assert!(app.view().cursor < count.max(1));
+                if code % 97 == 0 {
+                    app.draw(&mut canvas, &Status::default(), 0);
+                }
+            }
+        }
+    }
+}
+
+/// An app that saves nowhere, so thousands of them don't wear the disk.
+fn quick(card: &Card) -> App {
+    use std::cell::RefCell;
+    type Kept = (PathBuf, Vec<(&'static Console, Vec<Game>)>, Vec<CardApp>);
+    thread_local!(static KEPT: RefCell<Option<Kept>> = const { RefCell::new(None) });
+    KEPT.with_borrow_mut(|kept| {
+        if kept.as_ref().is_none_or(|k| k.0 != card.0) {
+            let app = card.app();
+            *kept = Some((card.0.clone(), app.systems, app.apps));
+        }
+        let (_, systems, apps) = kept.as_ref().unwrap();
+        App {
+            card: PathBuf::from("/dev/null"),
+            settings: Settings::default(),
+            palette: theme::palette("Yinz"),
+            recents: Vec::new(),
+            favorites: Vec::new(),
+            systems: systems.clone(),
+            apps: apps.clone(),
+            about: Vec::new(),
+            views: Vec::new(),
+            moved_at: 0,
+        }
+    })
+}

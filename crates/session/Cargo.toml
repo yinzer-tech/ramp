@@ -1,0 +1,16 @@
+[package]
+name = "session"
+description = "Runs the menu, and games started from it"
+version.workspace = true
+edition.workspace = true
+license-file.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "yinz"
+path = "src/main.rs"
+
+[target.'cfg(target_os = "linux")'.dependencies]
+device = { path = "../device" }
+libc = "0.2"
+ui = { path = "../ui" }

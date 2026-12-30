@@ -1,0 +1,3 @@
+#!/bin/sh
+# Stock starts this on a Flip that has never been changed.
+exec /bin/sh "$(dirname "$0")/../../Yinz/start.sh"

@@ -1,0 +1,122 @@
+# name | SVG drawn on a 48x48 grid. Stroke, line caps and colour come from
+# script/render-assets; use class="f" for a filled shape.
+
+# --- home screen
+home-recent | <circle cx="24" cy="24" r="17"/><path d="M24 13v11l8 5"/>
+home-favorite | <path d="M24 7l5.2 10.9 12 1.6-8.8 8.3 2.2 11.9L24 33.9 13.400 39.700l2.200-11.900-8.800-8.300 12-1.600z"/>
+home-collection | <path d="M10 18h28v21H10zM14 12.500h20M18 7h12"/>
+home-game | <path d="M15 14h18c7 0 11 7 11 15 0 5-3 7-6 7-4 0-5-6-9-6H19c-4 0-5 6-9 6-3 0-6-2-6-7 0-8 4-15 11-15zM15 19v7M11.500 22.500h7"/><circle class="f" cx="31" cy="25" r="2"/><circle class="f" cx="36" cy="20.500" r="2"/>
+home-app | <rect x="8" y="8" width="13" height="13" rx="3.500"/><rect x="27" y="8" width="13" height="13" rx="3.500"/><rect x="8" y="27" width="13" height="13" rx="3.500"/><rect x="27" y="27" width="13" height="13" rx="3.500"/>
+home-setting | <path d="M7 14h15M32 14h9M7 34h9M26 34h15M7 24h2M19 24h22"/><circle cx="27" cy="14" r="4.500"/><circle cx="14" cy="24" r="4.500"/><circle cx="21" cy="34" r="4.500"/>
+home-retroarch | <path d="M12 16h24v6h5v13h-6v-5H13v5H7V22h5zM15 16l-4-6M33 16l4-6"/><path class="f" d="M17 21h4v4h-4zM27 21h4v4h-4z"/>
+
+# --- shapes the systems share
+handheld | <rect x="12" y="4" width="24" height="40" rx="4"/><rect x="16.500" y="9" width="15" height="13" rx="1.500"/><path d="M19.500 28v7M16 31.500h7"/><circle class="f" cx="28" cy="33" r="1.800"/><circle class="f" cx="32" cy="29.500" r="1.800"/>
+handheld-color | <path d="M13 8c0-2.500 1.500-4 4-4h14c2.500 0 4 1.500 4 4v27c0 5-5 9-11 9s-11-4-11-9z"/><rect x="17" y="9" width="14" height="13" rx="1.500"/><path d="M20 28v7M16.500 31.500h7"/><circle class="f" cx="28" cy="33.500" r="1.800"/><circle class="f" cx="31.500" cy="30" r="1.800"/>
+handheld-wide | <path d="M11 14h26c5 0 7 4 7 10s-2 11-7 11H11c-5 0-7-5-7-11s2-10 7-10z"/><rect x="16" y="18.500" width="16" height="12" rx="1.500"/><path d="M10 21v6M7 24h6"/><circle class="f" cx="36" cy="26" r="1.800"/><circle class="f" cx="39.500" cy="22.500" r="1.800"/>
+handheld-slim | <rect x="3" y="14" width="42" height="20" rx="8"/><rect x="13" y="17.500" width="22" height="13" rx="1.500"/><path d="M8.500 21v5M6 23.500h5"/><circle class="f" cx="39" cy="21.500" r="1.600"/><circle class="f" cx="39" cy="26.500" r="1.600"/>
+handheld-square | <rect x="4" y="11" width="40" height="26" rx="4"/><rect x="15" y="16" width="18" height="15" rx="1.500"/><circle cx="9.700" cy="24" r="2.300"/><circle class="f" cx="38.500" cy="21" r="1.800"/><circle class="f" cx="38.500" cy="28" r="1.800"/>
+clamshell | <rect x="8" y="5" width="32" height="18" rx="3"/><rect x="8" y="25" width="32" height="18" rx="3"/><rect x="16" y="9" width="16" height="10" rx="1"/><rect x="16" y="29" width="16" height="10" rx="1"/><path d="M12 31.500v5"/><circle class="f" cx="36" cy="34" r="1.600"/>
+clamshell-wide | <rect x="8" y="5" width="32" height="18" rx="3"/><rect x="8" y="25" width="32" height="18" rx="3"/><rect x="12" y="9" width="24" height="10" rx="1"/><rect x="17" y="29" width="14" height="10" rx="1"/><circle cx="12.700" cy="32" r="1.700"/><circle class="f" cx="35.500" cy="34" r="1.600"/>
+clamshell-camera | <rect x="8" y="5" width="32" height="18" rx="3"/><rect x="8" y="25" width="32" height="18" rx="3"/><rect x="16" y="10" width="16" height="9" rx="1"/><rect x="16" y="29" width="16" height="10" rx="1"/><circle class="f" cx="24" cy="7.500" r="1"/><path d="M12 31.500v5"/><circle class="f" cx="36" cy="34" r="1.600"/>
+pad-nes | <rect x="4" y="14" width="40" height="20" rx="3"/><path d="M12 20v8M8 24h8M21 27h2.500M26 27h2.500"/><circle class="f" cx="33.500" cy="26" r="2.200"/><circle class="f" cx="39" cy="26" r="2.200"/>
+pad-snes | <path d="M13 13h22a10.500 10.500 0 0 1 0 21c-4 0-6-3-8-3h-6c-2 0-4 3-8 3a10.500 10.500 0 0 1 0-21z"/><path d="M13 19.500v8M9 23.500h8"/><circle class="f" cx="35" cy="19.500" r="1.800"/><circle class="f" cx="35" cy="27.500" r="1.800"/><circle class="f" cx="31" cy="23.500" r="1.800"/><circle class="f" cx="39" cy="23.500" r="1.800"/>
+pad-genesis | <path d="M13 13c5-2 17-2 22 0 6 2 9 9 9 15 0 6-7 8-10 4-2-3-4-4-6-4h-8c-2 0-4 1-6 4-3 4-10 2-10-4 0-6 3-13 9-15z"/><path d="M13 18v7M9.500 21.500h7"/><circle class="f" cx="29" cy="23" r="1.900"/><circle class="f" cx="34" cy="21.500" r="1.900"/><circle class="f" cx="38.500" cy="19.500" r="1.900"/>
+pad-master | <rect x="4" y="14" width="40" height="20" rx="2"/><rect x="8" y="18" width="12" height="12" rx="2"/><circle cx="30" cy="25" r="3"/><circle cx="38.500" cy="25" r="3"/>
+pad-ps | <path d="M13 13h4l2 2h10l2-2h4c4 0 6 4 7.500 12 1 6 1.500 10-2 10-4 0-5-7-8.500-7H16c-3.500 0-4.500 7-8.500 7-3.500 0-3-4-2-10C7 17 9 13 13 13z"/><path d="M13.500 18v6M10.500 21h6"/><circle class="f" cx="34.500" cy="18" r="1.400"/><circle class="f" cx="34.500" cy="24" r="1.400"/><circle class="f" cx="31.500" cy="21" r="1.400"/><circle class="f" cx="37.500" cy="21" r="1.400"/>
+pad-n64 | <path d="M10 12h28c5 0 6 5 6 9 0 7-2 15-5 15s-4-10-7-12h-3l-2 15c-.500 4-5.500 4-6 0l-2-15h-3c-3 2-4 12-7 12s-5-8-5-15c0-4 1-9 6-9z"/><circle cx="24" cy="25" r="2.600"/><path d="M11.500 16v5M9 18.500h5"/><circle class="f" cx="35" cy="17" r="1.500"/><circle class="f" cx="38.500" cy="20" r="1.500"/>
+pad-dreamcast | <path d="M15 12h18c7 0 11 6 11 13 0 6-3 11-6 11-4 0-4-6-9-6H19c-5 0-5 6-9 6-3 0-6-5-6-11 0-7 4-13 11-13z"/><rect x="19" y="14.500" width="10" height="9" rx="1"/><circle cx="12" cy="19" r="2.500"/><path d="M12 25.500v4M10 27.500h4"/><circle class="f" cx="36" cy="18" r="1.500"/><circle class="f" cx="36" cy="24" r="1.500"/><circle class="f" cx="33" cy="21" r="1.500"/><circle class="f" cx="39" cy="21" r="1.500"/>
+pad-saturn | <path d="M14 12h20c6 0 10 5 10 11 0 7-4 12-8 12-4 0-5-5-9-5h-6c-4 0-5 5-9 5s-8-5-8-12c0-6 4-11 10-11z"/><circle cx="13.500" cy="21.500" r="4.500"/><circle class="f" cx="30" cy="25" r="1.700"/><circle class="f" cx="34.500" cy="23.500" r="1.700"/><circle class="f" cx="39" cy="21.500" r="1.700"/><circle class="f" cx="29.500" cy="19.500" r="1.300"/><circle class="f" cx="33" cy="18.300" r="1.300"/><circle class="f" cx="36.500" cy="17" r="1.300"/>
+pad-pce | <rect x="4" y="14" width="40" height="20" rx="5"/><circle cx="13" cy="24" r="5"/><path d="M13 21.500v5M10.500 24h5M22 29h5"/><circle cx="33" cy="25.500" r="2.500"/><circle cx="39" cy="22.500" r="2.500"/>
+pad-keys | <rect x="13" y="4" width="22" height="40" rx="4"/><circle cx="24" cy="34" r="6"/><path class="f" d="M17.500 9h3v3h-3zM22.500 9h3v3h-3zM27.500 9h3v3h-3zM17.500 14.500h3v3h-3zM22.500 14.500h3v3h-3zM27.500 14.500h3v3h-3zM17.500 20h3v3h-3zM22.500 20h3v3h-3zM27.500 20h3v3h-3z"/>
+pad-stereo | <path d="M10 13h9v8h10v-8h9c4 0 6 5 6 11s-3 12-7 12-5-4-8-4H19c-3 0-4 4-8 4s-7-6-7-12 2-11 6-11z"/><path d="M12 21v6M9 24h6M33 24h6M36 21v6"/>
+joystick | <path d="M8 32h32v10H8zM24 32V16"/><circle cx="24" cy="11" r="5.500"/><path class="f" d="M12 28h5v4h-5z"/>
+joystick-pair | <path d="M6 32h36v10H6zM17 32V17"/><circle cx="17" cy="12" r="5"/><circle cx="33" cy="37" r="2"/><path d="M27 32v-4h11v4"/>
+cartridge | <path d="M9 8h30v26h-4v7H13v-7H9zM18 41v-4M24 41v-4M30 41v-4"/><rect x="15" y="13" width="18" height="14" rx="1.500"/>
+cartridge-stack | <path d="M12 5h24v12H12zM7 17h34v18h-4v7H11v-7H7zM19 42v-4M24 42v-4M29 42v-4M17 11h14"/><rect x="14" y="22" width="20" height="8" rx="1.500"/>
+disc | <circle cx="24" cy="24" r="18"/><circle cx="24" cy="24" r="5"/><path d="M24 11.500A12.500 12.500 0 0 1 36.500 24"/>
+disc-drive | <rect x="4" y="27" width="40" height="13" rx="3"/><path d="M9 27a15 15 0 0 1 30 0M20 27a4 4 0 0 1 8 0"/><circle class="f" cx="38" cy="33.500" r="1.600"/><path d="M10 33.500h15"/>
+floppy | <path d="M8 8h27l5 5v27H8zM16 8v11h15V8"/><rect x="14" y="26" width="20" height="14"/><path d="M27 11v4"/>
+disk-card | <rect x="10" y="6" width="28" height="36" rx="2"/><path d="M10 31h28M17 11h14"/><circle cx="24" cy="21" r="5"/><path d="M20 36.500h8"/>
+cabinet | <path d="M13 4h20l3 9-3 9 3 6v16H12V28l3-6-3-9z"/><path d="M15.500 11h17M14 28h20"/><path d="M21 25v-4"/><circle class="f" cx="21" cy="19.500" r="2"/><circle class="f" cx="28" cy="24" r="1.500"/><path d="M20 36h8"/>
+cabinet-wide | <path d="M7 5h34v24l3 5v9H4v-9l3-5z"/><rect x="12" y="10" width="24" height="15" rx="1.500"/><path d="M4 34h40M15 32v-3"/><circle class="f" cx="28" cy="31" r="1.400"/><circle class="f" cx="33" cy="31" r="1.400"/>
+cabinet-table | <rect x="6" y="8" width="36" height="22" rx="3"/><rect x="14" y="13" width="20" height="12" rx="1.500"/><path d="M11 30v12M37 30v12M11 37h26"/>
+arcade-stick | <rect x="4" y="22" width="40" height="18" rx="3"/><path d="M14 30V15"/><circle cx="14" cy="11" r="4.500"/><circle class="f" cx="25" cy="33" r="1.900"/><circle class="f" cx="31" cy="30" r="1.900"/><circle class="f" cx="37" cy="30" r="1.900"/>
+computer | <rect x="8" y="6" width="32" height="23" rx="3"/><rect x="13" y="11" width="22" height="13" rx="1"/><path d="M5 35h38l2 7H3zM12 38.500h24"/>
+computer-tower | <rect x="4" y="9" width="25" height="20" rx="2.500"/><path d="M16.500 29v7M10 36h13"/><rect x="33" y="6" width="11" height="34" rx="2"/><path d="M36.500 12h4M36.500 17h4"/><circle class="f" cx="38.500" cy="33" r="1.500"/>
+keyboard | <path d="M6 16h36l3 18H3z"/><path d="M11 21.500h3M18 21.500h3M25 21.500h3M32 21.500h4M10 26h3M17 26h3M25 26h3M33 26h4M15 30.500h18"/>
+keyboard-drive | <rect x="3" y="17" width="42" height="18" rx="3"/><path d="M8 23h2M14 23h2M20 23h2M8 28h16M31 17v18M35 23h6M35 28h6"/>
+goggles | <path d="M6 13h36c2 0 3 1 3 3v11c0 5-3 8-8 8-6 0-8-5-13-5s-7 5-13 5c-5 0-8-3-8-8V16c0-2 1-3 3-3z"/><circle cx="14.500" cy="22" r="4"/><circle cx="33.500" cy="22" r="4"/>
+vector | <rect x="11" y="4" width="26" height="31" rx="3"/><path d="M24 10l6 14-6-3.500L18 24z"/><path d="M8 38h32v5H8zM11 35v3M37 35v3"/>
+phone | <rect x="14" y="4" width="20" height="40" rx="4"/><rect x="18" y="9" width="12" height="13" rx="1"/><path d="M19 28h2M23 28h2M27 28h2M19 33h2M23 33h2M27 33h2M19 38h2M23 38h2M27 38h2"/>
+card | <rect x="6" y="12" width="36" height="24" rx="4"/><rect x="11" y="17" width="16" height="14" rx="1"/><path d="M34 18v5M31.500 20.500h5"/><circle class="f" cx="34" cy="29" r="1.800"/>
+satellite | <path d="M10 38a20 20 0 0 1 0-26l26 26a20 20 0 0 1-26 0zM23 25l6-6"/><circle class="f" cx="31" cy="17" r="2.500"/><path d="M31 8a9 9 0 0 1 9 9"/>
+duck | <path d="M27 23c5 0 8-3 8-7.500S31.500 8 27 8s-8 3-8 7.500c0 3 1 4 1 6-3 1-9-1-13-3 0 12 5 20 17 20 10 0 15-5 15-11 0-5-4-6-12-4.500zM35 15l7 2-7 3"/><circle class="f" cx="28" cy="14.500" r="1.500"/>
+crate | <path d="M6 15l18-9 18 9v18l-18 9-18-9zM6 15l18 9 18-9M24 24v18M15 10.500l18 9"/>
+film | <rect x="5" y="9" width="38" height="30" rx="4"/><path d="M20 17.500v13l11-6.500z"/>
+heart | <path d="M24 40C12 32 6 26 6 18.500A9 9 0 0 1 24 15a9 9 0 0 1 18 3.500C42 26 36 32 24 40z"/><path d="M16 22h5M18.500 19.500v5"/><circle class="f" cx="29" cy="24" r="1.600"/><circle class="f" cx="33" cy="20.500" r="1.600"/>
+sword | <path d="M39 6v7L19 33l-5-5L34 8zM10 26l12 12M16 32l-8 8"/><circle class="f" cx="7.500" cy="40.500" r="2"/>
+target | <circle cx="24" cy="24" r="14"/><path d="M24 4v12M24 32v12M4 24h12M32 24h12"/><circle class="f" cx="24" cy="24" r="1.800"/>
+horns | <path d="M10 6c0 10 4 12 8 13h12c4-1 8-3 8-13 6 8 5 18-1 22-1 9-6 15-13 15s-12-6-13-15C5 24 4 14 10 6z"/><path d="M17 27l5 2.500M31 27l-5 2.500M20 36h8"/>
+nail | <path d="M8 10h32M16 10c0 12 3 24 8 34 5-10 8-22 8-34M12 20c0 7 3 12 9 14M36 20c0 7-3 12-9 14"/>
+helmet | <path d="M8 30V22C8 12 15 6 24 6s16 6 16 16v8l-6 6H14zM14 36v6h20v-6M8 25h32"/><path d="M24 25v11"/>
+prompt | <rect x="5" y="8" width="38" height="32" rx="4"/><path d="M12 18l6 6-6 6M23 30h11"/>
+speech | <path d="M8 9h32c2 0 3 1 3 3v18c0 2-1 3-3 3H23l-10 8v-8H8c-2 0-3-1-3-3V12c0-2 1-3 3-3z"/><path d="M14 18h20M14 25h12"/>
+fist | <path d="M12 22v-8a3.500 3.500 0 0 1 7 0v-2a3.500 3.500 0 0 1 7 0v2a3.500 3.500 0 0 1 7 0v2a3.500 3.500 0 0 1 6 2v10c0 8-5 14-14 14S11 37 10 30l-1-4c0-3 1-4 3-4zM19 14v8M26 14v8M33 16v6M12 22h12a3 3 0 0 1 0 6h-6"/>
+window | <rect x="5" y="8" width="38" height="32" rx="4"/><path d="M5 17h38"/><circle class="f" cx="11" cy="12.500" r="1.400"/><circle class="f" cx="16" cy="12.500" r="1.400"/><path d="M20 23l9 5.500-9 5.500z"/>
+question | <rect x="7" y="7" width="34" height="34" rx="8"/><path d="M18.500 19c0-7 11-7 11 0 0 4-5.500 4-5.500 9"/><circle class="f" cx="24" cy="33.500" r="1.900"/>
+
+# --- apps
+backup | <path d="M14 36a9 9 0 0 1-1-18 12 12 0 0 1 23-1 9.500 9.500 0 0 1-1 19"/><path d="M24 41V25M18 30.500l6-6 6 6"/>
+restore | <path d="M14 34a9 9 0 0 1-1-18 12 12 0 0 1 23-1 9.500 9.500 0 0 1-1 19"/><path d="M24 24v17M18 35.500l6 6 6-6"/>
+power | <path d="M24 6v17M14 12a17 17 0 1 0 20 0"/>
+trophy | <path d="M15 7h18v14a9 9 0 0 1-18 0zM15 11H7c0 8 3 11 8 11M33 11h8c0 8-3 11-8 11M24 30v7M15 41h18M19 37h10v4H19z"/>
+refresh | <path d="M40 22A16.500 16.500 0 0 0 10 15M8 26a16.500 16.500 0 0 0 30 7M10 7v8h8M38 41v-8h-8"/>
+book | <path d="M24 13c-4-4-10-5-18-5v29c8 0 14 1 18 5 4-4 10-5 18-5V8c-8 0-14 1-18 5zM24 13v29"/>
+toggle | <rect x="4" y="13" width="40" height="22" rx="11"/><circle cx="33" cy="24" r="6"/>
+folder | <path d="M5 38V11c0-1.700 1.300-3 3-3h11l5 6h16c1.700 0 3 1.300 3 3v21c0 1.700-1.300 3-3 3H8c-1.700 0-3-1.300-3-3z"/>
+chip | <rect x="12" y="12" width="24" height="24" rx="3"/><rect x="19" y="19" width="10" height="10" rx="1"/><path d="M18 12V5M24 12V5M30 12V5M18 43v-7M24 43v-7M30 43v-7M12 18H5M12 24H5M12 30H5M43 18h-7M43 24h-7M43 30h-7"/>
+image | <rect x="5" y="8" width="38" height="32" rx="4"/><circle cx="16" cy="18" r="3.500"/><path d="M5 34l11-9 8 7 8-9 11 11"/>
+list | <path d="M17 12h24M17 24h24M17 36h24"/><circle class="f" cx="9" cy="12" r="2.200"/><circle class="f" cx="9" cy="24" r="2.200"/><circle class="f" cx="9" cy="36" r="2.200"/>
+download | <path d="M24 6v24M14 21l10 10 10-10M7 34v5c0 1.700 1.300 3 3 3h28c1.700 0 3-1.300 3-3v-5"/>
+bulb | <path d="M17 34c0-5-7-7-7-15a14 14 0 0 1 28 0c0 8-7 10-7 15zM18 39h12M21 44h6"/>
+screens | <rect x="4" y="7" width="28" height="21" rx="3"/><path d="M38 17h3c1.700 0 3 1.300 3 3v18c0 1.700-1.300 3-3 3H19c-1.700 0-3-1.300-3-3v-4"/>
+moon | <path d="M41 28A18 18 0 1 1 20 7a14 14 0 0 0 21 21z"/>
+anchor | <circle cx="24" cy="10" r="4.500"/><path d="M24 14.500V43M15 21h18M6 27c1 10 8 16 18 16s17-6 18-16M6 27l-1 6M42 27l1 6"/>
+dice | <rect x="7" y="7" width="34" height="34" rx="7"/><circle class="f" cx="16.500" cy="16.500" r="2.500"/><circle class="f" cx="31.500" cy="16.500" r="2.500"/><circle class="f" cx="24" cy="24" r="2.500"/><circle class="f" cx="16.500" cy="31.500" r="2.500"/><circle class="f" cx="31.500" cy="31.500" r="2.500"/>
+clock | <circle cx="24" cy="24" r="17"/><path d="M24 13v11l8 5"/>
+server | <rect x="6" y="7" width="36" height="14" rx="3"/><rect x="6" y="27" width="36" height="14" rx="3"/><circle class="f" cx="13" cy="14" r="1.800"/><circle class="f" cx="13" cy="34" r="1.800"/><path d="M22 14h13M22 34h13"/>
+sync | <circle cx="24" cy="24" r="18"/><circle class="f" cx="28" cy="26" r="3"/><circle class="f" cx="40" cy="17" r="3"/><circle class="f" cx="11" cy="36" r="3"/><circle class="f" cx="34" cy="39" r="3"/><path d="M28 26l12-9M28 26l-17 10M28 26l6 13"/>
+palette | <path d="M24 6C13 6 5 14 5 24s8 18 18 18c4 0 5-3 4-6-1-4 1-6 5-6h5c4 0 6-3 6-7C43 13 35 6 24 6z"/><circle class="f" cx="15" cy="22" r="2.500"/><circle class="f" cx="22" cy="14.500" r="2.500"/><circle class="f" cx="32" cy="16.500" r="2.500"/>
+update | <circle cx="24" cy="24" r="18"/><path d="M24 34V15M16 22l8-8 8 8"/>
+usb | <path d="M24 42V7M19 12l5-6 5 6M24 34l-10-6v-7M24 28l10-6v-5"/><circle class="f" cx="24" cy="41" r="3"/><circle class="f" cx="14" cy="19" r="3"/><path class="f" d="M31 12h6v6h-6z"/>
+network | <circle cx="24" cy="24" r="18"/><path d="M6 24h36M24 6c-10 11-10 25 0 36M24 6c10 11 10 25 0 36"/>
+music | <path d="M17 37V11l23-5v26"/><circle cx="12" cy="37" r="5"/><circle cx="35" cy="32" r="5"/>
+note | <path d="M10 6h20l9 9v27H10zM30 6v9h9M17 24h15M17 32h10"/>
+
+# --- status and controls
+star | <path class="f" d="M24 7l5.200 10.900 12 1.600-8.800 8.300 2.200 11.900L24 33.900l-10.600 5.800 2.200-11.900-8.800-8.300 12-1.600z"/>
+bolt | <path class="f" d="M27 14l-9 13h6l-2 9 9-13h-6z"/>
+lock | <rect x="10" y="22" width="28" height="19" rx="4"/><path d="M16 22v-6a8 8 0 0 1 16 0v6"/>
+bluetooth | <path d="M14 15l19 18-9 9V6l9 9-19 18"/>
+bluetooth-pad | <path d="M15 17h18c7 0 11 6 11 13 0 5-3 7-6 7-4 0-5-5-9-5H19c-4 0-5 5-9 5-3 0-6-2-6-7 0-7 4-13 11-13zM15 21v7M11.500 24.500h7M20 6l8 6-4 3V4l4 3-8 6"/>
+headphones | <path d="M7 32V25a17 17 0 0 1 34 0v7"/><rect x="5" y="28" width="9" height="13" rx="3"/><rect x="34" y="28" width="9" height="13" rx="3"/>
+speaker | <path d="M7 18h8l11-9v30l-11-9H7z"/>
+left | <path d="M30 10L16 24l14 14"/>
+right | <path d="M18 10l14 14-14 14"/>
+shift | <path d="M24 7L8 24h8v15h16V24h8z"/>
+shift-on | <path class="f" d="M24 7L8 24h8v15h16V24h8z"/>
+delete | <path d="M17 10h24c1.700 0 3 1.300 3 3v22c0 1.700-1.300 3-3 3H17L4 24zM23 19l10 10M33 19L23 29"/>
+space | <path d="M9 22v10h30V22"/>
+check | <path d="M9 25l10 10 20-22"/>
+info | <circle cx="24" cy="24" r="18"/><path d="M24 22v12"/><circle class="f" cx="24" cy="15" r="2"/>
+sun | <circle cx="24" cy="24" r="8"/><path d="M24 5v5M24 38v5M5 24h5M38 24h5M10.500 10.500l3.500 3.500M34 34l3.500 3.500M10.500 37.500l3.500-3.500M34 14l3.500-3.500"/>
+trash | <path d="M8 13h32M18 13V7h12v6M12 13l2 29h20l2-29M20 21v13M28 21v13"/>
+globe | <circle cx="24" cy="24" r="18"/><path d="M6 24h36M24 6c-10 11-10 25 0 36M24 6c10 11 10 25 0 36"/>
+keys | <rect x="4" y="13" width="40" height="22" rx="4"/><path d="M11 20h3M19 20h3M27 20h3M35 20h2M13 28h22"/>
+wrench | <path d="M41 13a10.500 10.500 0 0 1-14 13L13 41l-6-6 15-14A10.500 10.500 0 0 1 35 7l-6 6 1 5 5 1z"/>
+sdcard | <path d="M12 6h17l8 8v28H12zM19 11v6M25 11v6M31 14v4"/>
+sdcard-off | <path d="M12 6h17l8 8v28H12zM19 24l10 10M29 24L19 34"/>
+vibrate | <rect x="15" y="7" width="18" height="34" rx="4"/><path d="M8 17v14M40 17v14M3 21v6M45 21v6"/>
+sticks | <circle cx="24" cy="24" r="17"/><circle cx="24" cy="24" r="7"/><path d="M24 3v3M24 42v3M3 24h3M42 24h3"/>
+no-image | <rect x="5" y="8" width="38" height="32" rx="4"/><path d="M5 34l11-9 8 7 8-9 11 11"/><circle cx="16" cy="18" r="3.500"/>

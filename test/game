@@ -1,0 +1,5 @@
+#!/bin/sh
+# Play a tiny game on the packed card with a pretend gamepad, in Docker.
+set -eu
+cd "$(dirname "$0")/.."
+docker run --rm --privileged -v "$PWD/build/zip:/zip:ro" -v "$PWD/test:/test:ro" ramp-build-arm64 python3 /test/pad.py

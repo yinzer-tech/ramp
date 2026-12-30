@@ -1,0 +1,9 @@
+# Debian 11: older than anything on a Flip (glibc 2.31 against 2.36, SDL 2.0.14
+# against 2.0.18), so what is built here runs there.
+FROM arm64v8/debian:bullseye-slim
+# Its support has ended, so its packages are on the archive server.
+RUN printf 'deb http://archive.debian.org/debian%s main\n' ' bullseye' '-security bullseye-security' \
+		> /etc/apt/sources.list \
+	&& apt-get update && apt-get install -y --no-install-recommends \
+	build-essential cmake git ca-certificates pkg-config python3 \
+	libsdl2-dev libasound2-dev libudev-dev libgles2-mesa-dev libegl1-mesa-dev zlib1g-dev

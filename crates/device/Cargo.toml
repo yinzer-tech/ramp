@@ -1,0 +1,12 @@
+[package]
+name = "device"
+description = "Screen, buttons, sound level and battery of each handheld"
+version.workspace = true
+edition.workspace = true
+license-file.workspace = true
+publish.workspace = true
+
+[target.'cfg(target_os = "linux")'.dependencies]
+drm = "0.15"
+evdev = "0.13"
+libc = "0.2"
