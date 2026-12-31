@@ -7,11 +7,63 @@ use std::path::Path;
 use std::process::{Child, Command, Stdio};
 use std::time::{Duration, Instant};
 
-use device::keys::{InGame, MenuButton};
-use device::{Flip, Input};
+use device::Flip;
+use device::keys::Press;
+use ui::{Game, Level, Settings};
+
+use crate::handheld::{Event, Handheld};
+use crate::power;
 
 /// RetroArch's port for commands, set in card/Yinz/retroarch.cfg.
 const COMMANDS: &str = "127.0.0.1:55355";
+/// On the card: the game being played, for the next start if the power goes.
+const PLAYING: &str = "Saves/Yinz/playing";
+/// A game that gets this far can be started again without asking.
+const TRUSTED_MS: u64 = 10_000;
+
+pub enum Ended {
+    /// Menu was tapped.
+    Left,
+    ByItself,
+    /// The power button was held.
+    SwitchOff,
+}
+
+/// The game that was being played when the power went, if any.
+pub fn unfinished(card: &Path) -> Option<String> {
+    let file = fs::read_to_string(card.join(PLAYING)).ok()?;
+    Game::from_file(&file).filter(|_| card.join("Roms").join(&file).is_file()).map(|g| g.file)
+}
+
+/// Remember the game, or that there is none. On the card before this returns.
+fn note(card: &Path, file: Option<&str>) {
+    let path = card.join(PLAYING);
+    let result = match file {
+        Some(file) => fs::write(path, file),
+        None if path.exists() => fs::remove_file(path),
+        None => return,
+    };
+    if let Err(e) = result {
+        eprintln!("Can't note the game: {e}");
+    }
+    power::sync();
+}
+
+/// Leaving a game saves the exact spot, which the next start loads. If the power
+/// went instead, the game's own save can be newer than that spot, and loading the
+/// spot would undo it. Then set the spot aside.
+fn protect_save(card: &Path, game: &Game) {
+    let time = |path: &Path| fs::metadata(path).and_then(|m| m.modified()).ok();
+    let state = game.state(card, "auto");
+    let (Some(save_at), Some(state_at)) = (time(&game.save(card)), time(&state)) else { return };
+    // Leaving writes both, the save a moment later.
+    if save_at.duration_since(state_at).is_ok_and(|by| by > Duration::from_secs(15)) {
+        println!("{} has a newer save than its last spot", game.file);
+        if let Err(e) = fs::rename(&state, game.state(card, "before")) {
+            eprintln!("Can't set {} aside: {e}", state.display());
+        }
+    }
+}
 
 /// The core for each folder under Roms.
 fn core(folder: &str) -> Option<&'static str> {
@@ -26,10 +78,13 @@ fn core(folder: &str) -> Option<&'static str> {
     })
 }
 
-/// Play a game under Roms until it ends or Menu is tapped.
-pub fn play(card: &Path, file: &str) -> io::Result<()> {
-    let folder = file.split('/').next().unwrap_or_default();
-    let core = core(folder).ok_or_else(|| io::Error::other(format!("nothing plays {folder}")))?;
+/// Play a game under Roms until it ends, Menu is tapped or it is switched off.
+pub fn play(card: &Path, file: &str) -> io::Result<Ended> {
+    let game = Game::from_file(file).ok_or_else(|| io::Error::other(format!("{file} is not a game")))?;
+    let core = core(game.console.folder).ok_or_else(|| io::Error::other(format!("nothing plays {file}")))?;
+    // So that a game which stops the handheld isn't started again and again.
+    note(card, None);
+    protect_save(card, &game);
     let (yinz, saves) = (card.join("Yinz"), card.join("Saves"));
     for name in ["Yinz", "Games", "States"] {
         fs::create_dir_all(saves.join(name))?;
@@ -61,40 +116,70 @@ pub fn play(card: &Path, file: &str) -> io::Result<()> {
         .stdout(log.try_clone()?)
         .stderr(log)
         .spawn()?;
-    let result = watch(&mut child);
+    let result = watch(card, file, &mut child);
     if result.is_err() {
         let _ = child.kill();
     }
     let status = child.wait()?;
     println!("{file} ended: {status}");
+    note(card, matches!(result, Ok(Ended::SwitchOff)).then_some(file));
     result
 }
 
-/// Listen for the Menu button until the game ends.
-fn watch(child: &mut Child) -> io::Result<()> {
-    let mut input = Input::open(Flip::PAD)?;
+/// Look after the buttons until the game ends.
+fn watch(card: &Path, file: &str, child: &mut Child) -> io::Result<Ended> {
+    let mut handheld = Handheld::open()?;
+    let mut settings = Settings::load(card);
+    let mut noted = false;
+    // What was changed last, and when. Shown and kept once the keys rest.
+    let mut changed: Option<(Level, u64)> = None;
+    let mut leaving: Option<(Ended, Instant)> = None;
     let socket = UdpSocket::bind("127.0.0.1:0")?;
-    let mut menu = MenuButton::default();
-    let start = Instant::now();
-    let mut leaving: Option<Instant> = None;
+    // Nobody listening yet is not an error worth ending a game for.
+    let send = |command: &str| drop(socket.send_to(command.as_bytes(), COMMANDS));
+
     while child.try_wait()?.is_none() {
-        let keys = input.wait(50)?;
-        let ms = start.elapsed().as_millis() as u64;
-        let mut wanted: Vec<InGame> = keys.into_iter().filter_map(|(key, down)| menu.key(key, down, ms)).collect();
-        wanted.extend(menu.tick(ms));
-        for want in wanted {
-            let command = match want {
-                InGame::Leave => {
-                    leaving.get_or_insert_with(Instant::now);
-                    "QUIT"
-                }
-                InGame::EmulatorMenu => "MENU_TOGGLE",
+        for event in handheld.wait(if handheld.holding() { 16 } else { 50 })? {
+            let mut leave = |how| {
+                leaving = Some((how, leaving.take().map_or_else(Instant::now, |(_, at)| at)));
+                send("QUIT");
             };
-            // Nobody listening yet is not an error worth ending a game for.
-            let _ = socket.send_to(command.as_bytes(), COMMANDS);
+            match event {
+                Event::Press(Press::Key(_)) => {}
+                Event::Press(Press::MenuTap) => leave(Ended::Left),
+                Event::Press(Press::PowerOff) => leave(Ended::SwitchOff),
+                Event::Press(Press::MenuHold) => send("MENU_TOGGLE"),
+                Event::Press(Press::Volume(up)) => {
+                    let before = settings.volume;
+                    settings.step(Level::Volume, up);
+                    Flip::change_volume(before, settings.volume);
+                    changed = Some((Level::Volume, handheld.ms()));
+                }
+                Event::Press(Press::Brightness(up)) => {
+                    settings.step(Level::Brightness, up);
+                    Flip::set_brightness(settings.brightness);
+                    changed = Some((Level::Brightness, handheld.ms()));
+                }
+                Event::Press(Press::Sleep) => {
+                    settings.save(card);
+                    power::sleep(&settings);
+                    handheld.woke();
+                }
+                Event::Headphones => Flip::set_volume(settings.volume),
+            }
+        }
+        let ms = handheld.ms();
+        // Not on every step: messages queue up, and saving takes a moment.
+        if let Some((level, _)) = changed.take_if(|(_, at)| ms >= *at + 300) {
+            send(&format!("SHOW_MSG {} {}", level.name(), settings.level(level)));
+            settings.save(card);
+        }
+        if !noted && ms >= TRUSTED_MS {
+            noted = true;
+            note(card, Some(file));
         }
         // Quitting saves first. If RetroArch is stuck, ask harder, then insist.
-        match leaving.map(|at| at.elapsed()) {
+        match leaving.as_ref().map(|(_, at)| at.elapsed()) {
             Some(t) if t > Duration::from_secs(10) => child.kill()?,
             Some(t) if t > Duration::from_secs(5) => {
                 // SAFETY: the child has not been waited for, so its number is still its own.
@@ -103,5 +188,8 @@ fn watch(child: &mut Child) -> io::Result<()> {
             _ => {}
         }
     }
-    Ok(())
+    if changed.is_some() {
+        settings.save(card);
+    }
+    Ok(leaving.map_or(Ended::ByItself, |(how, _)| how))
 }

@@ -49,6 +49,12 @@ impl Flip {
             write("/sys/class/gpio/export", "150");
             write("/sys/class/gpio/gpio150/direction", "in");
         }
+        // For the Wi-Fi to come: which of its programs this firmware has.
+        for name in ["wpa_supplicant", "wpa_cli", "udhcpc", "dhcpcd", "iw", "ntpd", "hwclock", "amixer"] {
+            let folders = ["/usr/sbin", "/usr/bin", "/sbin", "/bin", "/usr/miyoo/bin"];
+            let found = folders.iter().map(|f| format!("{f}/{name}")).find(|p| Path::new(p).exists());
+            println!("{name}: {}", found.as_deref().unwrap_or("missing"));
+        }
         // RetroArch takes commands over the loopback network.
         let _ = Command::new("ifconfig").args(["lo", "127.0.0.1", "up"]).status();
     }
@@ -59,17 +65,31 @@ impl Flip {
         write("/sys/class/backlight/backlight/brightness", &level.to_string());
     }
 
-    /// 0 to 20.
+    pub fn headphones() -> bool {
+        fs::read_to_string(HEADPHONES).is_ok_and(|v| v.trim() == "0")
+    }
+
+    pub fn lid_closed() -> bool {
+        fs::read_to_string("/sys/devices/platform/hall-mh248/hallvalue").is_ok_and(|v| v.trim() == "0")
+    }
+
+    /// Set the volume, 0 to 20, and choose the speaker or headphones.
     pub fn set_volume(level: u8) {
-        let headphones = fs::read_to_string(HEADPHONES).is_ok_and(|v| v.trim() == "0");
-        let mixer = Command::new("amixer").args(["-q", "-s"]).stdin(Stdio::piped()).spawn();
-        let result = mixer.and_then(|mut m| {
-            m.stdin.take().expect("piped").write_all(mixer_script(level, headphones).as_bytes())?;
-            m.wait()
-        });
-        if let Err(e) = result {
-            eprintln!("Can't set the volume: {e}");
+        mixer(&route_script(level, Self::headphones()));
+    }
+
+    /// From one volume to another without the short silence of `set_volume`.
+    pub fn change_volume(from: u8, to: u8) {
+        if from == 0 || to == 0 {
+            return Self::set_volume(to);
         }
+        mixer(&format!("cset numid=5 {}\n", loudness(to)));
+    }
+
+    /// Sleep until the power button or lid wakes it. Says whether it slept.
+    pub fn sleep() -> bool {
+        write("/sys/power/mem_sleep", "deep");
+        write("/sys/power/state", "mem")
     }
 
     /// Percent, and whether it is charging.
@@ -84,13 +104,28 @@ impl Flip {
     }
 }
 
+fn loudness(level: u8) -> u32 {
+    u32::from(level.min(20)) * 5
+}
+
+fn mixer(script: &str) {
+    let mixer = Command::new("amixer").args(["-q", "-s"]).stdin(Stdio::piped()).spawn();
+    let result = mixer.and_then(|mut m| {
+        m.stdin.take().expect("piped").write_all(script.as_bytes())?;
+        m.wait()
+    });
+    if let Err(e) = result {
+        eprintln!("Can't set the volume: {e}");
+    }
+}
+
 /// Commands for the sound chip: control 2 is where sound goes (0 nowhere, 2 the
 /// speaker, 3 headphones) and control 5 how loud it is.
-fn mixer_script(level: u8, headphones: bool) -> String {
+fn route_script(level: u8, headphones: bool) -> String {
     if level == 0 {
         return "cset numid=2 0\n".into();
     }
-    let loudness = u32::from(level.min(20)) * 5;
+    let loudness = loudness(level);
     // The driver ignores a loudness it thinks is already set, though choosing
     // an output resets it. So set another one first while nothing plays.
     let other = if loudness == 100 { 95 } else { 100 };
@@ -98,8 +133,10 @@ fn mixer_script(level: u8, headphones: bool) -> String {
     format!("cset numid=2 0\ncset numid=5 {other}\ncset numid=2 {output}\ncset numid=5 {loudness}\n")
 }
 
-fn write(path: &str, value: &str) {
-    if let Err(e) = fs::write(path, value) {
+fn write(path: &str, value: &str) -> bool {
+    let result = fs::write(path, value);
+    if let Err(e) = &result {
         eprintln!("Can't write {path}: {e}");
     }
+    result.is_ok()
 }

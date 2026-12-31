@@ -6,8 +6,8 @@ the handheld is back to stock. On screen it is called **Yinz**.
 
 For the Flip and Flip V2, Mini, Mini Plus, Mini Flip and A30.
 
-**Being tested on the Flip V2.** Nothing has been confirmed on a real handheld yet, and the
-other models don't start it yet.
+**Being tested on the Flip V2.** The menu and games work there. Sleep, the volume keys and
+the game switcher are new and not confirmed yet, and the other models don't start it yet.
 
 ## Put it on a card
 
@@ -15,14 +15,30 @@ other models don't start it yet.
 2. Unpack onto it, with the card's own name in place of CARD. Use this command, not
    Finder, which hides one of the folders:
 
-       unzip build/ramp.zip -d /Volumes/CARD
+       unzip -o build/ramp.zip -d /Volumes/CARD
+
+   The same command updates a card. Games and saves stay as they are.
 
 3. Copy games into `Roms`, eject the card, and switch the handheld on with it in.
 
-In a game, tap Menu to save and go back, or hold it for RetroArch's own menu. PlayStation
-games run better with your own BIOS file in `Bios`.
+PlayStation games run better with your own BIOS file in `Bios`.
 
-If something goes wrong, `Saves/Yinz/log.txt` and `Saves/Yinz/retroarch.log` say what
+## Buttons
+
+| Press | Does |
+|---|---|
+| Volume keys | Volume |
+| Menu + volume keys | Brightness |
+| Power, or closing the lid | Sleep. Power again, or opening the lid, wakes it |
+| Power, held 2 seconds | Save the game and switch off |
+| Menu, in a game | Save and open the game switcher |
+| Menu, held in a game | RetroArch's own menu |
+
+Switched off during a game, or out of battery? The next start goes straight back to it.
+
+## If something goes wrong
+
+`Saves/Yinz/log.txt` and `Saves/Yinz/retroarch.log` say what
 happened. If the menu fails three times in a row, the handheld's own menu opens if it
 can be found, and otherwise the handheld switches off.
 

@@ -46,7 +46,7 @@ pub struct Canvas {
     /// By font, glyph, size in pixels (as bits) and quarter-pixel position.
     glyphs: HashMap<(usize, GlyphId, u32, u8), Option<Glyph>>,
     svgs: HashMap<(String, u32), Pixmap>,
-    art: Option<(PathBuf, u32, Option<Pixmap>)>,
+    art: Option<(PathBuf, [u32; 2], Option<Pixmap>)>,
 }
 
 impl Canvas {
@@ -147,18 +147,19 @@ impl Canvas {
         self.pixmap.draw_pixmap(left, top, drawing.as_ref(), &PixmapPaint::default(), Transform::identity(), None);
     }
 
-    /// Box art, fitted into a box and centred in it. Nothing if it can't be read.
-    pub fn art(&mut self, path: &Path, x: f32, y: f32, size: f32) {
-        let px = (size * self.scale).round() as u32;
+    /// A picture from the card, fitted into a box and centred in it. False if
+    /// it can't be read.
+    pub fn art(&mut self, path: &Path, [x, y, w, h]: [f32; 4]) -> bool {
+        let px = [w, h].map(|v| (v * self.scale).round() as u32);
         if self.art.as_ref().is_none_or(|(p, s, _)| p != path || *s != px) {
             self.art = Some((path.to_owned(), px, load_art(path, px)));
         }
-        if let Some((_, _, Some(art))) = &self.art {
-            let left = (x * self.scale).round() as i32 + (px - art.width()) as i32 / 2;
-            let top = (y * self.scale).round() as i32 + (px - art.height()) as i32 / 2;
-            let paint = PixmapPaint { quality: FilterQuality::Nearest, ..PixmapPaint::default() };
-            self.pixmap.draw_pixmap(left, top, art.as_ref(), &paint, Transform::identity(), None);
-        }
+        let Some((_, _, Some(art))) = &self.art else { return false };
+        let left = (x * self.scale).round() as i32 + (px[0] - art.width()) as i32 / 2;
+        let top = (y * self.scale).round() as i32 + (px[1] - art.height()) as i32 / 2;
+        let paint = PixmapPaint { quality: FilterQuality::Nearest, ..PixmapPaint::default() };
+        self.pixmap.draw_pixmap(left, top, art.as_ref(), &paint, Transform::identity(), None);
+        true
     }
 
     fn glyph(&self, c: char) -> (usize, GlyphId) {
@@ -314,14 +315,14 @@ fn icon(name: &str) -> &'static str {
         .unwrap_or_else(|| panic!("no drawing called {name}"))
 }
 
-fn load_art(path: &Path, max: u32) -> Option<Pixmap> {
+fn load_art(path: &Path, [width, height]: [u32; 2]) -> Option<Pixmap> {
     let mut reader = image::ImageReader::open(path).ok()?.with_guessed_format().ok()?;
     // The Mini has 128 MB of memory for everything.
     let mut limits = image::Limits::default();
     limits.max_alloc = Some(24 << 20);
     reader.limits(limits);
     let art = reader.decode().ok()?;
-    let art = art.resize(max, max, image::imageops::FilterType::Triangle).into_rgba8();
+    let art = art.resize(width, height, image::imageops::FilterType::Triangle).into_rgba8();
     let mut out = Pixmap::new(art.width(), art.height())?;
     for (to, from) in out.pixels_mut().iter_mut().zip(art.pixels()) {
         let [r, g, b, a] = from.0;
@@ -361,6 +362,6 @@ mod tests {
     #[test]
     fn unreadable_art_is_skipped() {
         let mut canvas = Canvas::new(640, 480);
-        canvas.art(Path::new("/nowhere.png"), 0.0, 0.0, 100.0);
+        assert!(!canvas.art(Path::new("/nowhere.png"), [0.0, 0.0, 100.0, 100.0]));
     }
 }

@@ -12,7 +12,7 @@ pub use canvas::{Align, Canvas};
 pub use library::{CONSOLES, Console, Game};
 pub use resvg::tiny_skia::{Color, Pixmap};
 use serde::{Deserialize, Serialize};
-pub use store::Settings;
+pub use store::{Level, Settings};
 pub use theme::THEMES;
 
 use library::App as CardApp;
@@ -30,8 +30,8 @@ const GRID_COLS: usize = 4;
 const GRID_ROWS: usize = 2;
 const ART: f32 = 280.0;
 const MAX_RECENTS: usize = 50;
-const MAX_VOLUME: u8 = 20;
-const MAX_BRIGHTNESS: u8 = 10;
+/// How long a volume or brightness bar stays.
+const LEVEL_MS: u64 = 1500;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Button {
@@ -69,6 +69,8 @@ pub struct Status {
 enum Screen {
     Home,
     Recents,
+    /// The same games as Recents, one at a time, each with where it was left.
+    Switcher,
     Favorites,
     Systems,
     /// Index into `App::systems`.
@@ -109,12 +111,14 @@ pub struct App {
     views: Vec<View>,
     /// When the selection last moved, in the caller's milliseconds.
     moved_at: u64,
+    /// The bar on top of everything, and when it was last changed.
+    level: Option<(Level, u64)>,
 }
 
 impl App {
     /// `card` is the SD card's folder. `about` is what About This Device lists.
     pub fn new(card: &Path, about: Vec<(String, String)>) -> Self {
-        let settings: Settings = store::load(&card.join("Saves/Yinz/settings.json"));
+        let settings: Settings = Settings::load(card);
         let games = |name: &str| -> Vec<Game> {
             let files: Vec<String> = store::load(&card.join("Saves/Yinz").join(name));
             files.iter().filter_map(|f| Game::from_file(f)).collect()
@@ -128,6 +132,7 @@ impl App {
             views: vec![View { screen: Screen::Home, cursor: 0, top: 0 }],
             card: card.to_owned(),
             moved_at: 0,
+            level: None,
             settings,
             about,
         }
@@ -152,6 +157,21 @@ impl App {
         }
     }
 
+    /// Open the game switcher, on the game played last. B goes to Home.
+    pub fn open_switcher(&mut self) {
+        self.views = [Screen::Home, Screen::Switcher].map(|screen| View { screen, cursor: 0, top: 0 }).into();
+    }
+
+    /// The volume keys: one step, shown for a moment on any screen.
+    pub fn step_level(&mut self, level: Level, up: bool, ms: u64) {
+        self.level = Some((level, ms));
+        let before = self.settings.clone();
+        self.settings.step(level, up);
+        if self.settings != before {
+            self.settings.save(&self.card);
+        }
+    }
+
     fn view(&self) -> &View {
         self.views.last().expect("a screen is always open")
     }
@@ -159,7 +179,7 @@ impl App {
     /// The games a screen lists.
     fn games(&self, screen: Screen) -> &[Game] {
         match screen {
-            Screen::Recents => &self.recents,
+            Screen::Recents | Screen::Switcher => &self.recents,
             Screen::Favorites => &self.favorites,
             Screen::Games(n) => &self.systems[n].1,
             _ => &[],
@@ -169,7 +189,7 @@ impl App {
     fn count(&self, screen: Screen) -> usize {
         match screen {
             Screen::Home => HOME.len(),
-            Screen::Recents | Screen::Favorites | Screen::Games(_) => self.games(screen).len(),
+            Screen::Recents | Screen::Switcher | Screen::Favorites | Screen::Games(_) => self.games(screen).len(),
             Screen::Systems => self.systems.len(),
             Screen::Apps => self.apps.len(),
             Screen::Settings => SETTINGS.len(),
@@ -181,6 +201,7 @@ impl App {
         match screen {
             Screen::Home => "Yinz",
             Screen::Recents => "Recents",
+            Screen::Switcher => "Switch Game",
             Screen::Favorites => "Favorites",
             Screen::Systems => "Games",
             Screen::Games(n) => self.systems[n].0.name,
@@ -219,13 +240,13 @@ impl App {
         let next = match screen {
             Screen::Home => HOME[cursor].2,
             Screen::Systems if cursor < self.systems.len() => Screen::Games(cursor),
-            Screen::Recents | Screen::Favorites | Screen::Games(_) => {
+            Screen::Recents | Screen::Switcher | Screen::Favorites | Screen::Games(_) => {
                 let game = self.games(screen).get(cursor)?.clone();
                 self.recents.retain(|g| g.file != game.file);
                 self.recents.insert(0, game.clone());
                 self.recents.truncate(MAX_RECENTS);
                 self.save_games("recents.json", &self.recents);
-                if screen == Screen::Recents {
+                if matches!(screen, Screen::Recents | Screen::Switcher) {
                     // The game moved to the top; follow it.
                     let view = self.views.last_mut().expect("a screen is always open");
                     (view.cursor, view.top) = (0, 0);
@@ -246,11 +267,10 @@ impl App {
     }
 
     fn adjust(&mut self, row: usize, up: bool) -> Option<Action> {
-        let step = |value: u8, min: u8, max: u8| if up { (value + 1).min(max) } else { value.max(min + 1) - 1 };
         let before = self.settings.clone();
         match SETTINGS[row] {
-            "Volume" => self.settings.volume = step(before.volume, 0, MAX_VOLUME),
-            "Brightness" => self.settings.brightness = step(before.brightness, 1, MAX_BRIGHTNESS),
+            "Volume" => self.settings.step(Level::Volume, up),
+            "Brightness" => self.settings.step(Level::Brightness, up),
             "Theme" => {
                 let now = THEMES.iter().position(|t| *t == before.theme).unwrap_or(0);
                 let by = if up { 1 } else { THEMES.len() - 1 };
@@ -262,7 +282,7 @@ impl App {
         if self.settings == before {
             return None;
         }
-        self.save("settings.json", &self.settings);
+        self.settings.save(&self.card);
         Some(Action::Apply(self.settings.clone()))
     }
 
@@ -300,6 +320,9 @@ impl App {
         }
         let last = count - 1;
         let to = match (screen, button) {
+            (Screen::Switcher, Button::Left) => (cursor + last) % count,
+            (Screen::Switcher, Button::Right) => (cursor + 1) % count,
+            (Screen::Switcher, _) => cursor,
             (Screen::Home, Button::Left) | (_, Button::Up) if screen != Screen::Systems && cursor == 0 => {
                 if screen == Screen::Home && button == Button::Up { 0 } else { last }
             }
@@ -344,6 +367,7 @@ impl App {
         c.clear(p.bg);
         match screen {
             Screen::Home => self.draw_home(c),
+            Screen::Switcher => self.draw_switcher(c, ms),
             Screen::Systems => self.draw_systems(c),
             Screen::Apps => self.draw_apps(c, ms),
             Screen::Settings | Screen::About => self.draw_settings(c),
@@ -376,6 +400,13 @@ impl App {
             let at = right - c.measure(&total, 18.0);
             c.text(&(view.cursor + 1).to_string(), at, 450.0, 18.0, p.text, Align::Right);
         }
+        if let Some((level, at)) = self.level
+            && ms.saturating_sub(at) < LEVEL_MS
+        {
+            // Drawn again until it is time for it to go.
+            c.moving = true;
+            self.draw_level(c, level);
+        }
     }
 
     fn hints(&self) -> Vec<(&'static str, &'static str)> {
@@ -384,7 +415,7 @@ impl App {
             Screen::Home => "Open",
             _ if self.count(screen) == 0 => "",
             Screen::Systems | Screen::Apps => "Open",
-            Screen::Recents | Screen::Favorites | Screen::Games(_) => "Play",
+            Screen::Recents | Screen::Switcher | Screen::Favorites | Screen::Games(_) => "Play",
             Screen::Settings => ["", "", "Change", "Open", "Turn Off"][cursor],
             Screen::About => "",
         };
@@ -393,7 +424,7 @@ impl App {
             hints.push(("A", a));
         }
         if screen != Screen::Home {
-            hints.push(("B", "Back"));
+            hints.push(("B", if screen == Screen::Switcher { "Home" } else { "Back" }));
         }
         if let Some(game) = self.games(screen).get(cursor) {
             hints.push(("X", if self.is_favorite(game) { "Unfavorite" } else { "Favorite" }));
@@ -487,7 +518,42 @@ impl App {
             c.text_in(&game.name, MARGIN, y + ROW / 2.0, 22.0, color, room, slide);
         }
         if let Some(art) = games[view.cursor].art(&self.card.join("Roms")) {
-            c.art(&art, list, (TOP + BOTTOM - ART) / 2.0, ART);
+            c.art(&art, [list, (TOP + BOTTOM - ART) / 2.0, ART, ART]);
+        }
+    }
+
+    fn draw_switcher(&self, c: &mut Canvas, ms: u64) {
+        let p = &self.palette;
+        let Some(game) = self.recents.get(self.view().cursor) else {
+            return self.draw_empty(c, "Nothing played yet", "Games you play show up here");
+        };
+        let middle = c.width / 2.0;
+        let area = [middle - 200.0, 74.0, 400.0, 270.0];
+        let left_off = game.state(&self.card, "auto.png");
+        let shown = left_off.is_file() && c.art(&left_off, area);
+        if !shown && !game.art(&self.card.join("Roms")).is_some_and(|art| c.art(&art, area)) {
+            c.icon(game.console.drawing(), p.quiet, middle, 209.0, 150.0, 1.6);
+        }
+        if self.recents.len() > 1 {
+            c.icon("left", p.quiet, 50.0, 209.0, 32.0, 4.0);
+            c.icon("right", p.quiet, c.width - 50.0, 209.0, 32.0, 4.0);
+        }
+        let room = c.width - MARGIN * 2.0;
+        let x = middle - c.measure(&game.name, 22.0).min(room) / 2.0;
+        c.text_in(&game.name, x, 368.0, 22.0, p.text, room, Some(ms.saturating_sub(self.moved_at)));
+        c.text(game.console.name, middle, 396.0, 17.0, p.quiet, Align::Center);
+    }
+
+    fn draw_level(&self, c: &mut Canvas, level: Level) {
+        let p = &self.palette;
+        let x = c.width / 2.0 - 160.0;
+        let value = self.settings.level(level);
+        c.panel([x, 340.0, 320.0, 64.0], 14.0, p.raised, None);
+        c.text(level.name(), x + 20.0, 360.0, 18.0, p.text, Align::Left);
+        c.text(&value.to_string(), x + 300.0, 360.0, 18.0, p.text, Align::Right);
+        c.rect(x + 20.0, 382.0, 280.0, 6.0, p.bg);
+        if value > 0 {
+            c.rect(x + 20.0, 382.0, 280.0 * f32::from(value) / f32::from(level.max()), 6.0, p.accent);
         }
     }
 

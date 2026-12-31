@@ -7,7 +7,8 @@ use std::{env, fs, io};
 
 use device::Flip;
 
-use crate::game;
+use crate::game::{self, Ended};
+use crate::{menu, power};
 
 /// In memory, so these are gone after a restart.
 const FOLDER: &str = "/tmp/yinz";
@@ -59,29 +60,42 @@ pub fn run(card: &Path) -> ExitCode {
     Flip::start();
     let me = env::current_exe().unwrap_or_else(|_| "/proc/self/exe".into());
     let mut crashes = 0;
+    let mut next = game::unfinished(card).map(Next::Play);
+    let mut switcher = false;
     while crashes < 3 {
-        let start = Instant::now();
-        let status = Command::new(&me).arg("menu").arg(card).status();
-        match Next::take() {
-            Some(next) => {
-                crashes = 0;
-                let result = match &next {
-                    Next::Play(file) => game::play(card, file),
-                    Next::App(folder) => {
-                        Command::new("/bin/sh").arg("launch.sh").current_dir(folder).status().map(|_| ())
+        if let Some(chosen) = next.take() {
+            switcher = false;
+            let result = match &chosen {
+                Next::Play(file) => game::play(card, file).map(|ended| match ended {
+                    Ended::Left => switcher = true,
+                    Ended::ByItself => {}
+                    Ended::SwitchOff => {
+                        let _picture = menu::goodbye(card);
+                        power::off();
                     }
-                };
-                if let Err(e) = result {
-                    eprintln!("That didn't run: {e}");
-                }
+                }),
+                Next::App(folder) => Command::new("/bin/sh").arg("launch.sh").current_dir(folder).status().map(|_| ()),
+            };
+            if let Err(e) = result {
+                eprintln!("That didn't run: {e}");
             }
-            None => {
-                eprintln!("The menu ended by itself: {status:?}");
-                // One that ran for a while is worth starting again and again.
-                crashes = if start.elapsed() > Duration::from_secs(60) { 1 } else { crashes + 1 };
-                // The place it was in may be what broke it.
-                let _ = fs::remove_file(PLACE);
-            }
+        }
+        let start = Instant::now();
+        let mut command = Command::new(&me);
+        command.arg("menu").arg(card);
+        if std::mem::take(&mut switcher) {
+            command.arg("switcher");
+        }
+        let status = command.status();
+        next = Next::take();
+        if next.is_some() {
+            crashes = 0;
+        } else {
+            eprintln!("The menu ended by itself: {status:?}");
+            // One that ran for a while is worth starting again and again.
+            crashes = if start.elapsed() > Duration::from_secs(60) { 1 } else { crashes + 1 };
+            // The place it was in may be what broke it.
+            let _ = fs::remove_file(PLACE);
         }
     }
     ExitCode::FAILURE

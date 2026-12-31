@@ -3,7 +3,7 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use ui::{Align, App, Button, Canvas, Color, Pixmap, Status, THEMES};
+use ui::{Align, App, Button, Canvas, Color, Level, Pixmap, Status, THEMES};
 
 const GAMES: [(&str, &str, &[&str]); 9] = [
     (
@@ -123,6 +123,24 @@ pub fn shots(work: &Path) -> std::io::Result<Vec<(String, Pixmap)>> {
             take(&app, "settings", &status, 0);
             go(&mut app, &[Down, Down, A]);
             take(&app, "about", &status, 0);
+            app.step_level(Level::Volume, true, 0);
+            take(&app, "volume", &status, 0);
+            // A game with a picture of where it was left.
+            let left_off = card.join("Saves/States/GB");
+            fs::create_dir_all(&left_off)?;
+            let mut game = Canvas::new(160, 144);
+            game.clear(Color::from_rgba8(155, 188, 15, 255));
+            game.rect(60.0, 340.0, 420.0, 60.0, Color::from_rgba8(48, 98, 48, 255));
+            game.rect(220.0, 260.0, 80.0, 80.0, Color::from_rgba8(15, 56, 15, 255));
+            fs::write(
+                left_off.join("Block Drop.state.auto.png"),
+                game.pixmap.encode_png().map_err(std::io::Error::other)?,
+            )?;
+            let recents = r#"["GB/Block Drop.gb", "GBA/Advance Bridge.gba"]"#;
+            fs::write(card.join("Saves/Yinz/recents.json"), recents)?;
+            let mut app = App::new(&card, about());
+            app.open_switcher();
+            take(&app, "switcher", &status, 0);
             app.draw_goodbye(&mut canvas);
             out.push((format!("{theme} {width}x{height} goodbye.png"), canvas.pixmap.clone()));
         }

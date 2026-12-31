@@ -1,0 +1,76 @@
+//! The buttons, lid and headphones together, for the menu and for games.
+
+use std::io;
+use std::time::Instant;
+
+use device::keys::{Controls, Press};
+use device::{Flip, Input};
+
+pub enum Event {
+    Press(Press),
+    /// Headphones went in or out: set the volume again.
+    Headphones,
+}
+
+pub struct Handheld {
+    input: Input,
+    controls: Controls,
+    start: Instant,
+    headphones: bool,
+    /// When a change of headphones is believed. The contacts bounce.
+    settled_at: Option<u64>,
+}
+
+impl Handheld {
+    pub fn open() -> io::Result<Self> {
+        Ok(Self {
+            input: Input::open(Flip::PAD)?,
+            controls: Controls::default(),
+            start: Instant::now(),
+            headphones: Flip::headphones(),
+            settled_at: None,
+        })
+    }
+
+    /// Milliseconds since it was opened, not counting sleep.
+    pub fn ms(&self) -> u64 {
+        self.start.elapsed().as_millis() as u64
+    }
+
+    pub fn holding(&self) -> bool {
+        self.controls.holding() || self.settled_at.is_some()
+    }
+
+    /// Wait up to `ms` for something to happen.
+    pub fn wait(&mut self, ms: u64) -> io::Result<Vec<Event>> {
+        let keys = match self.input.wait(ms) {
+            Ok(keys) => keys,
+            Err(e) => {
+                // The gamepad is a program's, and that can be restarted.
+                eprintln!("The buttons went away: {e}");
+                self.input = Input::open(Flip::PAD)?;
+                Vec::new()
+            }
+        };
+        let ms = self.ms();
+        let mut presses: Vec<Press> =
+            keys.into_iter().filter_map(|(key, down)| self.controls.key(key, down, ms)).collect();
+        presses.extend(self.controls.tick(ms));
+        presses.extend(self.controls.lid(Flip::lid_closed()));
+        let mut events: Vec<Event> = presses.into_iter().map(Event::Press).collect();
+
+        if Flip::headphones() == self.headphones {
+            self.settled_at = None;
+        } else if ms >= *self.settled_at.get_or_insert(ms + 300) {
+            self.headphones = !self.headphones;
+            self.settled_at = None;
+            events.push(Event::Headphones);
+        }
+        Ok(events)
+    }
+
+    /// Call after sleeping, so that the press that woke it isn't one more.
+    pub fn woke(&mut self) {
+        self.controls.woke(self.ms());
+    }
+}

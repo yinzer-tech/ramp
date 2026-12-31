@@ -70,6 +70,22 @@ impl Game {
         console.plays(path).then(|| Game { console, file: file.to_owned(), name })
     }
 
+    /// Where RetroArch keeps what it saves on leaving a game: "auto" for the
+    /// exact spot, "auto.png" for a picture of it. It sorts by the game's folder.
+    pub fn state(&self, card: &Path, kind: &str) -> PathBuf {
+        self.saved(card, "States", &format!("state.{kind}"))
+    }
+
+    /// What the game itself saves, as a cartridge would.
+    pub fn save(&self, card: &Path) -> PathBuf {
+        self.saved(card, "Games", "srm")
+    }
+
+    fn saved(&self, card: &Path, kind: &str, extension: &str) -> PathBuf {
+        let folder = Path::new(&self.file).parent().and_then(Path::file_name).unwrap_or_default();
+        card.join("Saves").join(kind).join(folder).join(format!("{}.{extension}", self.name))
+    }
+
     /// Box art: Roms/<console>/Imgs/<game>.png or .jpg.
     pub fn art(&self, roms: &Path) -> Option<PathBuf> {
         let folder = roms.join(self.console.folder).join("Imgs");

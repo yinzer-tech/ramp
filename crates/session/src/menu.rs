@@ -2,58 +2,74 @@
 
 use std::error::Error;
 use std::path::Path;
-use std::process::Command;
-use std::thread::sleep;
-use std::time::{Duration, Instant};
 use std::{fs, mem, ptr};
 
-use device::keys::{Key, Repeat};
-use device::{Flip, Input, Screen};
-use ui::{Action, App, Button, Canvas, Settings, Status};
+use device::keys::{Key, Press};
+use device::{Flip, Screen};
+use ui::{Action, App, Button, Canvas, Level, Settings, Status};
 
+use crate::handheld::{Event, Handheld};
+use crate::power;
 use crate::supervisor::{Next, PLACE};
 
 /// How often the clock and battery are looked at.
 const STATUS_MS: u64 = 2000;
+/// Between looks at the lid and headphones.
+const IDLE_MS: u64 = 500;
 /// Between frames while something slides, and between looks at a held button.
 const FRAME_MS: u64 = 16;
 
-pub fn run(card: &Path) -> Result<(), Box<dyn Error>> {
+/// `switcher` opens the game switcher, otherwise it opens where it was.
+pub fn run(card: &Path, switcher: bool) -> Result<(), Box<dyn Error>> {
     let mut screen = Screen::open(Path::new(Flip::SCREEN))?;
     let (width, height) = screen.size();
     let mut canvas = Canvas::new(width, height);
     let mut app = App::new(card, about());
-    if let Ok(place) = fs::read_to_string(PLACE) {
+    if switcher {
+        app.open_switcher();
+    } else if let Ok(place) = fs::read_to_string(PLACE) {
         app.restore(&place);
     }
     apply(app.settings());
 
-    let start = Instant::now();
-    let now = || start.elapsed().as_millis() as u64;
     let mut status = status();
     let mut status_at = 0;
     app.draw(&mut canvas, &status, 0);
     screen.show(canvas.pixmap.data())?;
 
     // After the first picture, because the gamepad may take a moment to appear.
-    let mut input = Input::open(Flip::PAD)?;
-    let mut repeat = Repeat::default();
+    let mut handheld = Handheld::open()?;
     loop {
-        let quick = canvas.moving || repeat.holding();
-        let keys = input.wait(if quick { FRAME_MS } else { STATUS_MS })?;
-        let ms = now();
-        let mut pressed = Vec::new();
-        for (key, down) in keys {
-            repeat.key(key, down, ms);
-            if down {
-                pressed.push(key);
-            }
-        }
-        pressed.extend(repeat.due(ms));
-
-        let mut changed = canvas.moving || !pressed.is_empty();
-        for button in pressed.into_iter().filter_map(button) {
-            match app.press(button, ms) {
+        let events = handheld.wait(if canvas.moving || handheld.holding() { FRAME_MS } else { IDLE_MS })?;
+        let ms = handheld.ms();
+        let mut changed = canvas.moving || !events.is_empty();
+        for event in events {
+            let action = match event {
+                Event::Press(Press::Key(key)) => button(key).and_then(|b| app.press(b, ms)),
+                Event::Press(Press::Volume(up)) => {
+                    let before = app.settings().volume;
+                    app.step_level(Level::Volume, up, ms);
+                    Flip::change_volume(before, app.settings().volume);
+                    None
+                }
+                Event::Press(Press::Brightness(up)) => {
+                    app.step_level(Level::Brightness, up, ms);
+                    Flip::set_brightness(app.settings().brightness);
+                    None
+                }
+                Event::Press(Press::Sleep) => {
+                    power::sleep(app.settings());
+                    handheld.woke();
+                    None
+                }
+                Event::Press(Press::PowerOff) => Some(Action::PowerOff),
+                Event::Press(Press::MenuTap | Press::MenuHold) => None,
+                Event::Headphones => {
+                    Flip::set_volume(app.settings().volume);
+                    None
+                }
+            };
+            match action {
                 None => {}
                 Some(Action::Apply(settings)) => apply(&settings),
                 Some(Action::Play(game)) => return leave(&app, &Next::Play(game.file)),
@@ -61,7 +77,7 @@ pub fn run(card: &Path) -> Result<(), Box<dyn Error>> {
                 Some(Action::PowerOff) => {
                     app.draw_goodbye(&mut canvas);
                     screen.show(canvas.pixmap.data())?;
-                    power_off();
+                    power::off();
                 }
             }
         }
@@ -78,6 +94,17 @@ pub fn run(card: &Path) -> Result<(), Box<dyn Error>> {
     }
 }
 
+/// The picture for switching off from a game. Keep what it returns: the picture
+/// goes when that does.
+pub fn goodbye(card: &Path) -> std::io::Result<Screen> {
+    let mut screen = Screen::open(Path::new(Flip::SCREEN))?;
+    let (width, height) = screen.size();
+    let mut canvas = Canvas::new(width, height);
+    App::new(card, Vec::new()).draw_goodbye(&mut canvas);
+    screen.show(canvas.pixmap.data())?;
+    Ok(screen)
+}
+
 fn button(key: Key) -> Option<Button> {
     Some(match key {
         Key::Up => Button::Up,
@@ -87,7 +114,7 @@ fn button(key: Key) -> Option<Button> {
         Key::A => Button::A,
         Key::B => Button::B,
         Key::X => Button::X,
-        Key::Menu => return None,
+        Key::Menu | Key::VolumeUp | Key::VolumeDown | Key::Power => return None,
     })
 }
 
@@ -121,16 +148,4 @@ fn status() -> Status {
     };
     let (battery, charging) = Flip::battery();
     Status { hour: time.tm_hour as u8, minute: time.tm_min as u8, battery, charging }
-}
-
-/// Doesn't return: the picture must stay up until the power goes.
-fn power_off() -> ! {
-    // SAFETY: takes nothing and can't fail.
-    unsafe { libc::sync() };
-    if let Err(e) = Command::new("poweroff").status() {
-        eprintln!("Can't power off: {e}");
-    }
-    loop {
-        sleep(Duration::from_secs(60));
-    }
 }

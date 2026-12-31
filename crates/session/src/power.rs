@@ -1,0 +1,47 @@
+//! Sleeping and switching off.
+
+use std::fs;
+use std::process::Command;
+use std::thread::sleep as wait;
+use std::time::Duration;
+
+use device::Flip;
+use ui::Settings;
+
+/// Sleep, and come back once it should be awake.
+pub fn sleep(settings: &Settings) {
+    // The battery may run out before it wakes.
+    sync();
+    println!("Sleeping");
+    // Anything may wake it, a charger for one. With the lid closed it goes back.
+    while Flip::sleep() && Flip::lid_closed() {
+        wait(Duration::from_secs(1));
+    }
+    println!("Awake");
+    // The sound chip forgets these.
+    Flip::set_volume(settings.volume);
+    Flip::set_brightness(settings.brightness);
+}
+
+/// Doesn't return.
+pub fn off() -> ! {
+    println!("Switching off");
+    sync();
+    // Make every disk read-only, even with files open, so that the card is left
+    // clean. Unmounting it isn't possible: this program's log is on it.
+    if let Err(e) = fs::write("/proc/sysrq-trigger", "u") {
+        eprintln!("Can't make the card read-only: {e}");
+    }
+    wait(Duration::from_millis(500));
+    if let Err(e) = Command::new("poweroff").status() {
+        eprintln!("Can't power off: {e}");
+    }
+    loop {
+        wait(Duration::from_secs(60));
+    }
+}
+
+pub fn sync() {
+    // SAFETY: takes nothing and can't fail.
+    unsafe { libc::sync() };
+}

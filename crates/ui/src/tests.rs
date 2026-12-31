@@ -105,7 +105,7 @@ fn settings_change_within_limits_and_are_kept() {
     let mut app = card.app();
     press(&mut app, &[Left, A]);
     press(&mut app, &[Right; 30]);
-    assert_eq!(app.settings().volume, MAX_VOLUME);
+    assert_eq!(app.settings().volume, Level::Volume.max());
     assert_eq!(press(&mut app, &[Right]), None);
     press(&mut app, &[Down]);
     press(&mut app, &[Left; 30]);
@@ -149,6 +149,43 @@ fn a_place_is_restored_if_it_still_fits() {
         none.restore(bad);
         assert!(none.view().screen == Screen::Home);
     }
+}
+
+#[test]
+fn the_switcher_starts_with_the_last_game_and_goes_round() {
+    let card = Card::new(&["Roms/GB/a.gb", "Roms/PS/Disc/b.cue"]);
+    card.write("Saves/Yinz/recents.json", r#"["PS/Disc/b.cue", "GB/a.gb"]"#);
+    let mut app = card.app();
+    app.open_switcher();
+    press(&mut app, &[Right, Up, Down]);
+    let Some(Action::Play(game)) = press(&mut app, &[A]) else { panic!("no game") };
+    assert_eq!(game.file, "GB/a.gb");
+    app.open_switcher();
+    press(&mut app, &[Left]);
+    assert_eq!(app.view().cursor, 1);
+    press(&mut app, &[Right]);
+    assert_eq!(app.view().cursor, 0);
+    press(&mut app, &[B]);
+    assert!(app.view().screen == Screen::Home);
+    // RetroArch sorts what it saves by the folder the game is in.
+    let disc = Game::from_file("PS/Disc/b.cue").unwrap();
+    assert_eq!(disc.state(&card.0, "auto.png"), card.0.join("Saves/States/Disc/b.state.auto.png"));
+    assert_eq!(disc.save(&card.0), card.0.join("Saves/Games/Disc/b.srm"));
+}
+
+#[test]
+fn volume_keys_work_on_any_screen_and_are_kept() {
+    let card = Card::new(&[]);
+    let mut app = card.app();
+    let mut canvas = Canvas::new(640, 480);
+    app.step_level(Level::Volume, true, 1000);
+    app.step_level(Level::Brightness, false, 1000);
+    app.draw(&mut canvas, &Status::default(), 1100);
+    assert!(canvas.moving, "the bar has to be taken away again");
+    app.draw(&mut canvas, &Status::default(), 1000 + LEVEL_MS);
+    assert!(!canvas.moving);
+    let kept = Settings::load(&card.0);
+    assert_eq!((kept.volume, kept.brightness), (11, 6));
 }
 
 #[test]
@@ -204,6 +241,7 @@ fn quick(card: &Card) -> App {
             about: Vec::new(),
             views: Vec::new(),
             moved_at: 0,
+            level: None,
         }
     })
 }
