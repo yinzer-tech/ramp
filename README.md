@@ -6,8 +6,8 @@ the handheld is back to stock. On screen it is called **Yinz**.
 
 For the Flip and Flip V2, Mini, Mini Plus, Mini Flip and A30.
 
-**Being tested on the Flip V2.** The menu and games work there. Sleep, the volume keys and
-the game switcher are new and not confirmed yet, and the other models don't start it yet.
+**Being tested on the Flip V2.** The menu, games and sleep work there. Wi-Fi and Send Games
+are new and not tried on one yet, and the other models don't start it yet.
 
 ## Put it on a card
 
@@ -36,10 +36,23 @@ PlayStation games run better with your own BIOS file in `Bios`.
 
 Switched off during a game, or out of battery? The next start goes straight back to it.
 
+## Wi-Fi and sending games
+
+Turn Wi-Fi on and pick a network in Settings. It sets the clock, and lets you copy games
+without taking the card out: open Apps, then Send Games, and follow the screen on a computer
+or phone on the same Wi-Fi. It only ever adds games, box art and BIOS files, and only while
+that screen is open.
+
+Turn Wi-Fi off when you don't need it: that saves about a fifth of the battery.
+
+Passwords are kept readable in `Saves/Yinz/wifi.conf` on the card, because Ramp doesn't write
+to the handheld itself. Anyone holding the card can read them. Networks that need WPA3, a user
+name, or that hide their name are not supported.
+
 ## If something goes wrong
 
 `Saves/Yinz/log.txt` and `Saves/Yinz/retroarch.log` say what
-happened. If the menu fails three times in a row, the handheld's own menu opens if it
+happened, and `Saves/Yinz/wifi.log` about Wi-Fi. If the menu fails three times in a row, the handheld's own menu opens if it
 can be found, and otherwise the handheld switches off.
 
 ## Work on it
@@ -53,8 +66,8 @@ can be found, and otherwise the handheld switches off.
 
 `crates/ui` holds the screens and draws them into memory; it knows nothing about
 devices. `crates/preview` shows them on a computer. `crates/device` is the handheld's
-screen, buttons, sound level and battery, and `crates/session` runs the menu and the games
-on it. `card/` is copied onto the card as it is. `assets/` holds the drawings
+screen, buttons, sound level, battery and Wi-Fi, `crates/send` is the page for sending games,
+and `crates/session` runs the menu and the games on it. `card/` is copied onto the card as it is. `assets/` holds the drawings
 (`icons.txt`), which console and app uses which (`systems.txt`, `apps.txt`), the
 colours (`palettes.json`) and the fonts.
 
@@ -66,7 +79,7 @@ colours (`palettes.json`) and the fonts.
     Apps/Name/launch.sh         an app; app.json beside it can hold "name" and "description"
     Bios/                       system files some consoles need
     Saves/Games, Saves/States   what games save, and where you left off
-    Saves/Yinz/                 settings, recents, favorites and logs
+    Saves/Yinz/                 settings, networks, recents, favorites and logs
 
 ## Licence and credits
 

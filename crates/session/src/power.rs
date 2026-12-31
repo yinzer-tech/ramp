@@ -1,6 +1,7 @@
 //! Sleeping and switching off.
 
 use std::fs;
+use std::path::Path;
 use std::process::Command;
 use std::thread::sleep as wait;
 use std::time::Duration;
@@ -8,10 +9,15 @@ use std::time::Duration;
 use device::Flip;
 use ui::Settings;
 
+use crate::network;
+
 /// Sleep, and come back once it should be awake.
-pub fn sleep(settings: &Settings) {
+pub fn sleep(card: &Path, settings: &Settings) {
     // The battery may run out before it wakes.
     sync();
+    if settings.wifi {
+        network::switch(card, false);
+    }
     println!("Sleeping");
     // Anything may wake it, a charger for one. With the lid closed it goes back.
     while Flip::sleep() && Flip::lid_closed() {
@@ -21,6 +27,9 @@ pub fn sleep(settings: &Settings) {
     // The sound chip forgets these.
     Flip::set_volume(settings.volume);
     Flip::set_brightness(settings.brightness);
+    if settings.wifi {
+        network::switch(card, true);
+    }
 }
 
 /// Doesn't return.

@@ -242,6 +242,140 @@ fn quick(card: &Card) -> App {
             views: Vec::new(),
             moved_at: 0,
             level: None,
+            online: Online::default(),
+            typing: Typing::default(),
         }
     })
+}
+
+fn network(name: &str, locked: bool, standing: Standing) -> Network {
+    Network { ssid: name.as_bytes().to_vec(), name: name.into(), locked, standing }
+}
+
+fn near(networks: &[Network]) -> Online {
+    Online { networks: networks.to_vec(), ..Online::default() }
+}
+
+/// An app with Wi-Fi on, showing its screen.
+fn wifi_screen(card: &Card) -> App {
+    let mut app = card.app();
+    press(&mut app, &[Left, A, Down, Down, Down, A]);
+    assert_eq!(app.watching(), Watching::Nothing, "it is off");
+    let Some(Action::Apply(settings)) = press(&mut app, &[A]) else { panic!("not turned on") };
+    assert!(settings.wifi && Settings::load(&card.0).wifi);
+    assert_eq!(app.watching(), Watching::Networks);
+    app
+}
+
+#[test]
+fn joining_and_forgetting_networks() {
+    let card = Card::new(&[]);
+    let mut app = wifi_screen(&card);
+    let home = network("Home", true, Standing::Saved);
+    let cafe = network("Cafe", false, Standing::New);
+    let new = network("New", true, Standing::New);
+    let office = network("Office", true, Standing::Unsupported);
+    app.set_online(near(&[home.clone(), cafe.clone(), new.clone(), office.clone()]));
+    let join = |name: &str| Some(Action::Join { ssid: name.into(), password: None });
+    assert_eq!(press(&mut app, &[Down, A]), join("Home"));
+    assert_eq!(press(&mut app, &[X]), Some(Action::Forget("Home".into())));
+    assert_eq!(press(&mut app, &[Down, A]), join("Cafe"));
+    assert_eq!(press(&mut app, &[X]), None, "nothing to forget");
+    assert_eq!(press(&mut app, &[Down, Down, A]), None);
+    assert!(app.view().screen == Screen::Wifi);
+    // The selection follows a network that moves, and survives one that goes.
+    assert!(app.set_online(near(&[office.clone(), new])));
+    assert_eq!(app.view().cursor, 1);
+    assert!(app.set_online(near(&[])));
+    assert_eq!(app.view().cursor, 0);
+    assert!(!app.set_online(near(&[])));
+    // Turned off, no network is listed.
+    app.set_online(near(&[office]));
+    press(&mut app, &[A]);
+    assert_eq!((app.count(Screen::Wifi), app.watching()), (1, Watching::Nothing));
+}
+
+#[test]
+fn a_password_is_typed() {
+    let card = Card::new(&[]);
+    let mut app = wifi_screen(&card);
+    app.set_online(near(&[network("Home", true, Standing::Refused)]));
+    press(&mut app, &[Down, A]);
+    assert!(app.view().screen == Screen::Keyboard);
+    // q, W, then "!", a space, and one deleted.
+    let to = |app: &mut App, cursor: usize| {
+        app.views.last_mut().unwrap().cursor = cursor;
+        press(app, &[A])
+    };
+    for key in [10, 40, 11, 42, 10, 44, 10, 46] {
+        assert_eq!(to(&mut app, key), None);
+    }
+    assert_eq!(app.typing.text, "qW! ");
+    assert_eq!(to(&mut app, 48), None, "too short");
+    for _ in 0..4 {
+        to(&mut app, 0);
+    }
+    app.press(X, 0);
+    to(&mut app, 1);
+    assert_eq!(to(&mut app, 48), Some(Action::Join { ssid: "Home".into(), password: Some("qW! 1112".into()) }));
+    assert!(app.view().screen == Screen::Wifi);
+    press(&mut app, &[A]);
+    assert_eq!(app.typing.text, "", "not kept");
+    for _ in 0..80 {
+        to(&mut app, 10);
+    }
+    assert_eq!(app.typing.text.len(), 63);
+    app.draw(&mut Canvas::new(640, 480), &Status::default(), 0);
+}
+
+#[test]
+fn the_keyboard_has_every_character_and_no_dead_ends() {
+    let mut app = quick(&Card::new(&[]));
+    let mut found: Vec<char> = Vec::new();
+    for layer in [[].as_slice(), &[40], &[42]] {
+        app.typing = Typing::default();
+        for key in layer.iter().copied().chain((0..40).chain([44])) {
+            app.type_key(key);
+            found.extend(app.typing.text.pop());
+        }
+    }
+    found.sort();
+    found.dedup();
+    assert_eq!(found.into_iter().collect::<String>(), (' '..='~').collect::<String>());
+    for cursor in (0..40).chain([40, 42, 44, 46, 48]) {
+        for (there, back) in [(Up, Down), (Left, Right)] {
+            let next = App::step_key(cursor, there);
+            assert!(next < online::KEYS && (next < 40 || next.is_multiple_of(2)));
+            let again = App::step_key(next, back);
+            assert!(again == cursor || next >= 40 && again + 1 == cursor, "{cursor} {there:?}");
+        }
+    }
+}
+
+#[test]
+fn sent_games_are_listed_at_once() {
+    let card = Card::new(&[]);
+    let mut app = card.app();
+    press(&mut app, &[Left, Left, A, A]);
+    assert_eq!(app.watching(), Watching::Sending);
+    card.write("Roms/GB/new.gb", "");
+    press(&mut app, &[A, X, Up, Left, B]);
+    assert!(app.view().screen == Screen::Apps);
+    assert_eq!(app.systems.len(), 1);
+    // Coming back from an app doesn't open it by itself.
+    press(&mut app, &[A]);
+    let place = app.place();
+    let mut again = card.app();
+    again.restore(&place);
+    assert!(again.view().screen == Screen::Home);
+}
+
+#[test]
+fn time_zones_are_kept() {
+    let card = Card::new(&[]);
+    let mut app = card.app();
+    assert_eq!(app.settings().tz(), "EST5EDT,M3.2.0,M11.1.0");
+    press(&mut app, &[Left, A, Down, Down, Down, Down, Left]);
+    assert_eq!(app.settings().time_zone, "US Central");
+    assert_eq!(Settings::load(&card.0), *app.settings());
 }

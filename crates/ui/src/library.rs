@@ -35,7 +35,8 @@ impl Console {
         lookup(SYSTEMS, self.folder).unwrap_or("cartridge")
     }
 
-    fn plays(&self, path: &Path) -> bool {
+    /// Is this one of its games, going by the file name?
+    pub fn plays(&self, path: &Path) -> bool {
         path.extension()
             .and_then(|e| e.to_str())
             .is_some_and(|e| self.extensions.iter().any(|x| e.eq_ignore_ascii_case(x)))
@@ -122,7 +123,7 @@ fn scan(roms: &Path, folder: &Path, found: &mut Vec<Game>) {
     }
 }
 
-/// An app: a folder under Apps with a launch.sh in it.
+/// An app: a folder under Apps with a launch.sh in it, or Send Games.
 #[derive(Clone, Debug)]
 pub struct App {
     pub folder: PathBuf,
@@ -159,5 +160,15 @@ pub fn apps(folder: &Path) -> Vec<App> {
         })
         .collect();
     found.sort_by_cached_key(|a| a.name.to_lowercase());
+    // Ours, a screen of the menu and not a folder.
+    found.insert(
+        0,
+        App {
+            folder: PathBuf::new(),
+            name: "Send Games".into(),
+            description: "From a computer on the same Wi-Fi".into(),
+            drawing: "network",
+        },
+    );
     found
 }

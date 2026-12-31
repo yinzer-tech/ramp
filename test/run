@@ -16,6 +16,8 @@ check format cargo fmt --check & pids="$pids $!"
 check package test/package & pids="$pids $!"
 check start test/start & pids="$pids $!"
 check game test/game & pids="$pids $!"
+check wifi test/wifi & pids="$pids $!"
+check send test/send & pids="$pids $!"
 failed=0
 for pid in $pids; do wait "$pid" || failed=1; done
 rm -r "$logs"

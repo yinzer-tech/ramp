@@ -8,7 +8,7 @@ use std::time::Instant;
 use std::{fs, mem, ptr};
 
 use minifb::{Key, KeyRepeat, Window, WindowOptions};
-use ui::{Action, App, Button, Canvas, Status};
+use ui::{Action, App, Button, Canvas, Status, Watching};
 
 const KEYS: [(Key, Button); 10] = [
     (Key::Up, Button::Up),
@@ -77,6 +77,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     None => {}
                 }
             }
+        }
+        if app.watching() != Watching::Nothing {
+            app.set_online(preview::online());
         }
         if off {
             app.draw_goodbye(&mut canvas);

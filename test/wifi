@@ -1,0 +1,9 @@
+#!/bin/sh
+# Wi-Fi in a container, with a network cable for a radio: the real udhcpc gets an
+# address, the real wpa_supplicant reads our file of networks, and a stand-in for
+# it joins and leaves. This container can't change the computer's clock.
+set -eu
+cd "$(dirname "$0")/.."
+test/image
+docker run --rm --network none --cap-add NET_ADMIN -v "$PWD/build/zip:/zip:ro" -v "$PWD/test:/test:ro" \
+	ramp-test python3 /test/wifi.py

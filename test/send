@@ -1,0 +1,13 @@
+#!/bin/sh
+# The tests of Send Games as a Flip would run them: on a FAT32 card.
+set -eu
+cd "$(dirname "$0")/.."
+test/image
+program=$(cargo test -q -p send --lib --target aarch64-unknown-linux-musl --no-run --message-format=json |
+	sed -n 's/.*"executable":"\([^"]*\)".*/\1/p')
+docker run --rm --privileged --network none -v "$program:/tests:ro" ramp-test sh -c '
+set -eu
+truncate -s 400M /card.img && mkfs.vfat -F 32 /card.img > /dev/null
+mkdir /card && mount -o loop,utf8=1 /card.img /card
+TMPDIR=/card /tests
+umount /card'

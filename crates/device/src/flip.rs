@@ -49,12 +49,6 @@ impl Flip {
             write("/sys/class/gpio/export", "150");
             write("/sys/class/gpio/gpio150/direction", "in");
         }
-        // For the Wi-Fi to come: which of its programs this firmware has.
-        for name in ["wpa_supplicant", "wpa_cli", "udhcpc", "dhcpcd", "iw", "ntpd", "hwclock", "amixer"] {
-            let folders = ["/usr/sbin", "/usr/bin", "/sbin", "/bin", "/usr/miyoo/bin"];
-            let found = folders.iter().map(|f| format!("{f}/{name}")).find(|p| Path::new(p).exists());
-            println!("{name}: {}", found.as_deref().unwrap_or("missing"));
-        }
         // RetroArch takes commands over the loopback network.
         let _ = Command::new("ifconfig").args(["lo", "127.0.0.1", "up"]).status();
     }
@@ -90,6 +84,21 @@ impl Flip {
     pub fn sleep() -> bool {
         write("/sys/power/mem_sleep", "deep");
         write("/sys/power/state", "mem")
+    }
+
+    /// Bluetooth shares the chip, but nothing uses that yet.
+    pub fn wifi_power(on: bool) {
+        write("/sys/class/rkwifi/wifi_power", if on { "1" } else { "0" });
+    }
+
+    /// Undo a software block, which the chip can come up with.
+    pub fn unblock_wifi() {
+        for switch in fs::read_dir("/sys/class/rfkill").into_iter().flatten().flatten() {
+            let switch = switch.path();
+            if fs::read_to_string(switch.join("type")).is_ok_and(|t| t.trim() == "wlan") {
+                write(&switch.join("soft").to_string_lossy(), "0");
+            }
+        }
     }
 
     /// Percent, and whether it is charging.

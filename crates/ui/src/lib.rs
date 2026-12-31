@@ -3,6 +3,7 @@
 
 mod canvas;
 mod library;
+mod online;
 mod store;
 mod theme;
 
@@ -10,12 +11,14 @@ use std::path::{Path, PathBuf};
 
 pub use canvas::{Align, Canvas};
 pub use library::{CONSOLES, Console, Game};
+pub use online::{Network, Online, Sending, Standing, Watching};
 pub use resvg::tiny_skia::{Color, Pixmap};
 use serde::{Deserialize, Serialize};
-pub use store::{Level, Settings};
+pub use store::{Level, Settings, TIME_ZONES};
 pub use theme::THEMES;
 
 use library::App as CardApp;
+use online::Typing;
 use theme::Palette;
 
 const TOP: f32 = 60.0;
@@ -50,8 +53,14 @@ pub enum Action {
     Play(Game),
     /// Run launch.sh in this folder.
     RunApp(PathBuf),
-    /// Settings changed: apply the volume and brightness.
+    /// Settings changed: apply them all.
     Apply(Settings),
+    /// Join a network, with a password if it is new and needs one.
+    Join {
+        ssid: Vec<u8>,
+        password: Option<String>,
+    },
+    Forget(Vec<u8>),
     PowerOff,
 }
 
@@ -76,7 +85,10 @@ enum Screen {
     /// Index into `App::systems`.
     Games(usize),
     Apps,
+    Send,
     Settings,
+    Wifi,
+    Keyboard,
     About,
 }
 
@@ -88,7 +100,7 @@ const HOME: [(&str, &str, Screen); 5] = [
     ("Settings", "home-setting", Screen::Settings),
 ];
 
-const SETTINGS: [&str; 5] = ["Volume", "Brightness", "Theme", "About This Device", "Power Off"];
+const SETTINGS: [&str; 7] = ["Volume", "Brightness", "Theme", "Wi-Fi", "Time Zone", "About This Device", "Power Off"];
 
 #[derive(Deserialize, Serialize)]
 struct View {
@@ -113,6 +125,8 @@ pub struct App {
     moved_at: u64,
     /// The bar on top of everything, and when it was last changed.
     level: Option<(Level, u64)>,
+    online: Online,
+    typing: Typing,
 }
 
 impl App {
@@ -133,6 +147,8 @@ impl App {
             card: card.to_owned(),
             moved_at: 0,
             level: None,
+            online: Online::default(),
+            typing: Typing::default(),
             settings,
             about,
         }
@@ -150,7 +166,12 @@ impl App {
     /// Go back to a place. Anything that no longer fits is ignored.
     pub fn restore(&mut self, place: &str) {
         let Ok(views) = serde_json::from_str::<Vec<View>>(place) else { return };
-        let fits = |v: &View| !matches!(v.screen, Screen::Games(n) if n >= self.systems.len());
+        let fits = |v: &View| match v.screen {
+            Screen::Games(n) => n < self.systems.len(),
+            // They need more than their place.
+            Screen::Keyboard | Screen::Send => false,
+            _ => true,
+        };
         if !views.is_empty() && views.iter().all(fits) {
             self.views = views;
             self.keep_in_view();
@@ -194,6 +215,10 @@ impl App {
             Screen::Apps => self.apps.len(),
             Screen::Settings => SETTINGS.len(),
             Screen::About => self.about.len(),
+            Screen::Wifi if self.settings.wifi => 1 + self.online.networks.len(),
+            Screen::Wifi => 1,
+            Screen::Keyboard => online::KEYS,
+            Screen::Send => 0,
         }
     }
 
@@ -207,6 +232,8 @@ impl App {
             Screen::Games(n) => self.systems[n].0.name,
             Screen::Apps => "Apps",
             Screen::Settings => "Settings",
+            Screen::Wifi | Screen::Keyboard => "Wi-Fi",
+            Screen::Send => "Send Games",
             Screen::About => "About This Device",
         }
     }
@@ -221,7 +248,12 @@ impl App {
                 if self.views.len() > 1 {
                     self.views.pop();
                 }
+                if screen == Screen::Send {
+                    self.systems = library::games(&self.card.join("Roms"));
+                }
             }
+            Button::X if screen == Screen::Wifi => return self.forget_network(),
+            Button::X if screen == Screen::Keyboard => self.delete_key(),
             Button::X => {
                 if let Some(game) = self.games(screen).get(cursor).cloned() {
                     self.toggle_favorite(game);
@@ -253,13 +285,20 @@ impl App {
                 }
                 return Some(Action::Play(game));
             }
+            Screen::Apps if self.apps.get(cursor)?.folder.as_os_str().is_empty() => {
+                self.online = Online::default();
+                Screen::Send
+            }
             Screen::Apps => return self.apps.get(cursor).map(|a| Action::RunApp(a.folder.clone())),
             Screen::Settings => match SETTINGS[cursor] {
-                "Theme" => return self.adjust(cursor, true),
+                "Theme" | "Time Zone" => return self.adjust(cursor, true),
+                "Wi-Fi" => Screen::Wifi,
                 "About This Device" => Screen::About,
                 "Power Off" => return Some(Action::PowerOff),
                 _ => return None,
             },
+            Screen::Wifi => return self.open_network(),
+            Screen::Keyboard => return self.type_key(cursor),
             _ => return None,
         };
         self.views.push(View { screen: next, cursor: 0, top: 0 });
@@ -276,6 +315,11 @@ impl App {
                 let by = if up { 1 } else { THEMES.len() - 1 };
                 self.settings.theme = THEMES[(now + by) % THEMES.len()].to_owned();
                 self.palette = theme::palette(&self.settings.theme);
+            }
+            "Time Zone" => {
+                let now = TIME_ZONES.iter().position(|(name, _)| *name == before.time_zone).unwrap_or(0);
+                let by = if up { 1 } else { TIME_ZONES.len() - 1 };
+                self.settings.time_zone = TIME_ZONES[(now + by) % TIME_ZONES.len()].0.to_owned();
             }
             _ => {}
         }
@@ -320,6 +364,7 @@ impl App {
         }
         let last = count - 1;
         let to = match (screen, button) {
+            (Screen::Keyboard, _) => Self::step_key(cursor, button),
             (Screen::Switcher, Button::Left) => (cursor + last) % count,
             (Screen::Switcher, Button::Right) => (cursor + 1) % count,
             (Screen::Switcher, _) => cursor,
@@ -370,6 +415,9 @@ impl App {
             Screen::Switcher => self.draw_switcher(c, ms),
             Screen::Systems => self.draw_systems(c),
             Screen::Apps => self.draw_apps(c, ms),
+            Screen::Send => self.draw_send(c),
+            Screen::Wifi => self.draw_wifi(c, ms),
+            Screen::Keyboard => self.draw_keyboard(c),
             Screen::Settings | Screen::About => self.draw_settings(c),
             _ => self.draw_games(c, ms),
         }
@@ -393,7 +441,7 @@ impl App {
             x += 30.0 + c.measure(word, 18.0) + 16.0;
         }
         let count = self.count(screen);
-        if count > 0 && screen != Screen::Home && screen != Screen::About {
+        if count > 0 && !matches!(screen, Screen::Home | Screen::About | Screen::Wifi | Screen::Keyboard) {
             let total = format!("/{count}");
             let right = c.width - MARGIN;
             c.text(&total, right, 450.0, 18.0, p.muted, Align::Right);
@@ -411,13 +459,21 @@ impl App {
 
     fn hints(&self) -> Vec<(&'static str, &'static str)> {
         let View { screen, cursor, .. } = *self.view();
+        if matches!(screen, Screen::Wifi | Screen::Keyboard | Screen::Send) {
+            return self.online_hints();
+        }
         let a = match screen {
             Screen::Home => "Open",
             _ if self.count(screen) == 0 => "",
             Screen::Systems | Screen::Apps => "Open",
             Screen::Recents | Screen::Switcher | Screen::Favorites | Screen::Games(_) => "Play",
-            Screen::Settings => ["", "", "Change", "Open", "Turn Off"][cursor],
-            Screen::About => "",
+            Screen::Settings => match SETTINGS[cursor] {
+                "Theme" | "Time Zone" => "Change",
+                "Wi-Fi" | "About This Device" => "Open",
+                "Power Off" => "Turn Off",
+                _ => "",
+            },
+            _ => "",
         };
         let mut hints = Vec::new();
         if !a.is_empty() {
@@ -559,9 +615,6 @@ impl App {
 
     fn draw_apps(&self, c: &mut Canvas, ms: u64) {
         let p = &self.palette;
-        if self.apps.is_empty() {
-            return self.draw_empty(c, "No apps", "Apps go in the Apps folder on the card");
-        }
         let view = self.view();
         for (n, app) in self.apps.iter().enumerate().skip(view.top).take(APP_ROWS) {
             let y = LIST_TOP + (n - view.top) as f32 * APP_ROW;
@@ -591,8 +644,6 @@ impl App {
             }
             return;
         }
-        let values =
-            [self.settings.volume.to_string(), self.settings.brightness.to_string(), self.settings.theme.clone()];
         for (n, name) in SETTINGS.iter().enumerate() {
             let y = LIST_TOP + n as f32 * ROW;
             let middle = y + ROW / 2.0;
@@ -602,13 +653,30 @@ impl App {
             }
             let color = if selected { p.text } else { p.quiet };
             c.text(name, MARGIN, middle, 22.0, color, Align::Left);
-            let Some(value) = values.get(n) else { continue };
+            let value = match *name {
+                "Volume" => self.settings.volume.to_string(),
+                "Brightness" => self.settings.brightness.to_string(),
+                "Theme" => self.settings.theme.clone(),
+                "Time Zone" => self.settings.time_zone.clone(),
+                "Wi-Fi" => {
+                    c.text(
+                        if self.settings.wifi { "On" } else { "Off" },
+                        right - 25.0,
+                        middle,
+                        22.0,
+                        color,
+                        Align::Right,
+                    );
+                    continue;
+                }
+                _ => continue,
+            };
             if selected {
-                let width = c.measure(value, 22.0);
+                let width = c.measure(&value, 22.0);
                 c.icon("right", p.quiet, right - 8.0, middle, 18.0, 4.5);
                 c.icon("left", p.quiet, right - width - 42.0, middle, 18.0, 4.5);
             }
-            c.text(value, right - 25.0, middle, 22.0, color, Align::Right);
+            c.text(&value, right - 25.0, middle, 22.0, color, Align::Right);
         }
     }
 

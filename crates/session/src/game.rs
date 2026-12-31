@@ -111,6 +111,8 @@ pub fn play(card: &Path, file: &str) -> io::Result<Ended> {
         .env("XDG_CONFIG_HOME", "/tmp/yinz")
         .env("LD_LIBRARY_PATH", Flip::LIBRARIES)
         .env("SDL_VIDEODRIVER", "KMSDRM")
+        // Some cartridges have a clock.
+        .env("TZ", Settings::load(card).tz())
         .current_dir(card)
         .stdin(Stdio::null())
         .stdout(log.try_clone()?)
@@ -162,7 +164,7 @@ fn watch(card: &Path, file: &str, child: &mut Child) -> io::Result<Ended> {
                 }
                 Event::Press(Press::Sleep) => {
                     settings.save(card);
-                    power::sleep(&settings);
+                    power::sleep(card, &settings);
                     handheld.woke();
                 }
                 Event::Headphones => Flip::set_volume(settings.volume),

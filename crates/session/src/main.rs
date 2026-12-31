@@ -10,6 +10,8 @@ mod handheld;
 #[cfg(target_os = "linux")]
 mod menu;
 #[cfg(target_os = "linux")]
+mod network;
+#[cfg(target_os = "linux")]
 mod power;
 #[cfg(target_os = "linux")]
 mod supervisor;
@@ -26,6 +28,14 @@ fn main() -> std::process::ExitCode {
             Ok(()) => ExitCode::SUCCESS,
             Err(e) => {
                 eprintln!("The menu stopped: {e}");
+                ExitCode::FAILURE
+            }
+        },
+        // Started by the others for as long as Wi-Fi is on.
+        [_, "wifi", card] => match device::keeper::run(Path::new(card)) {
+            Ok(()) => ExitCode::SUCCESS,
+            Err(e) => {
+                eprintln!("Wi-Fi stopped: {e}");
                 ExitCode::FAILURE
             }
         },

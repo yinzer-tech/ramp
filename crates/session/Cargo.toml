@@ -13,4 +13,5 @@ path = "src/main.rs"
 [target.'cfg(target_os = "linux")'.dependencies]
 device = { path = "../device" }
 libc = "0.2"
+send = { path = "../send" }
 ui = { path = "../ui" }

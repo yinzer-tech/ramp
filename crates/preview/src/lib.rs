@@ -3,7 +3,7 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use ui::{Align, App, Button, Canvas, Color, Level, Pixmap, Status, THEMES};
+use ui::{Align, App, Button, Canvas, Color, Level, Network, Online, Pixmap, Sending, Standing, Status, THEMES};
 
 const GAMES: [(&str, &str, &[&str]); 9] = [
     (
@@ -75,6 +75,26 @@ pub fn about() -> Vec<(String, String)> {
     vec![row("Device", "Preview"), row("Yinz version", env!("CARGO_PKG_VERSION"))]
 }
 
+/// Made-up networks, and files on their way.
+pub fn online() -> Online {
+    let network =
+        |name: &str, locked, standing| Network { ssid: name.as_bytes().to_vec(), name: name.into(), locked, standing };
+    Online {
+        networks: vec![
+            network("Three Rivers", true, Standing::Joined),
+            network("Coffee on Carson", false, Standing::New),
+            network("Primanti's Guest Network With a Very Long Name", true, Standing::New),
+            network("Upstairs", true, Standing::Refused),
+            network("Office", true, Standing::Unsupported),
+            network("Phone ☎ café", true, Standing::Saved),
+            network("Cabin", true, Standing::Away),
+        ],
+        sending: Sending::Ready { address: "http://192.168.1.23".into(), code: "412907".into() },
+        received: 3,
+        arriving: Some(("Three Rivers Racing (USA, Europe) (Rev 1).gb".into(), 40)),
+    }
+}
+
 /// Draw every screen at both sizes in both themes: (file name, picture).
 pub fn shots(work: &Path) -> std::io::Result<Vec<(String, Pixmap)>> {
     use Button::*;
@@ -122,9 +142,30 @@ pub fn shots(work: &Path) -> std::io::Result<Vec<(String, Pixmap)>> {
             go(&mut app, &[B, Right, A, Down]);
             take(&app, "settings", &status, 0);
             go(&mut app, &[Down, Down, A]);
+            take(&app, "wifi off", &status, 0);
+            go(&mut app, &[A]);
+            take(&app, "wifi looking", &status, 0);
+            app.set_online(online());
+            go(&mut app, &[Down, Down]);
+            take(&app, "wifi", &status, 0);
+            go(&mut app, &[Down, A]);
+            take(&app, "keyboard", &status, 0);
+            go(&mut app, &[Right, Right, A, Down, A, A, Down, A, Up, Up, Up, A, Right, A, A, A, A, A, A, A]);
+            take(&app, "keyboard typed", &status, 0);
+            go(&mut app, &[B, B, Down, Down, A]);
             take(&app, "about", &status, 0);
             app.step_level(Level::Volume, true, 0);
             take(&app, "volume", &status, 0);
+
+            let mut app = App::new(&card, about());
+            go(&mut app, &[Left, Left, A, A]);
+            take(&app, "send waiting", &status, 0);
+            app.set_online(Online { received: 0, arriving: None, ..online() });
+            take(&app, "send", &status, 0);
+            app.set_online(online());
+            take(&app, "send arriving", &status, 0);
+            app.set_online(Online { sending: Sending::Closed, ..Online::default() });
+            take(&app, "send closed", &status, 0);
             // A game with a picture of where it was left.
             let left_off = card.join("Saves/States/GB");
             fs::create_dir_all(&left_off)?;

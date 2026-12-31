@@ -5,10 +5,11 @@ use std::process::{Command, ExitCode};
 use std::time::{Duration, Instant};
 use std::{env, fs, io};
 
-use device::Flip;
+use device::{Flip, clock};
+use ui::Settings;
 
 use crate::game::{self, Ended};
-use crate::{menu, power};
+use crate::{menu, network, power};
 
 /// In memory, so these are gone after a restart.
 const FOLDER: &str = "/tmp/yinz";
@@ -57,7 +58,10 @@ pub fn run(card: &Path) -> ExitCode {
         eprintln!("Can't make {FOLDER}: {e}");
         return ExitCode::FAILURE;
     }
+    clock::not_behind(card);
     Flip::start();
+    // Off means cutting its power, which it has after every start.
+    network::switch(card, Settings::load(card).wifi);
     let me = env::current_exe().unwrap_or_else(|_| "/proc/self/exe".into());
     let mut crashes = 0;
     let mut next = game::unfinished(card).map(Next::Play);
@@ -74,7 +78,12 @@ pub fn run(card: &Path) -> ExitCode {
                         power::off();
                     }
                 }),
-                Next::App(folder) => Command::new("/bin/sh").arg("launch.sh").current_dir(folder).status().map(|_| ()),
+                Next::App(folder) => Command::new("/bin/sh")
+                    .arg("launch.sh")
+                    .current_dir(folder)
+                    .env("TZ", Settings::load(card).tz())
+                    .status()
+                    .map(|_| ()),
             };
             if let Err(e) = result {
                 eprintln!("That didn't run: {e}");

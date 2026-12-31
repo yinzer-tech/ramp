@@ -9,6 +9,39 @@ use serde::{Deserialize, Serialize};
 
 const FILE: &str = "Saves/Yinz/settings.json";
 
+/// From west to east. The rules say when summer time is, in the form every C
+/// library reads, so the handheld needs no list of its own.
+pub const TIME_ZONES: [(&str, &str); 28] = [
+    ("Hawaii", "HST10"),
+    ("Alaska", "AKST9AKDT,M3.2.0,M11.1.0"),
+    ("US Pacific", "PST8PDT,M3.2.0,M11.1.0"),
+    ("Arizona", "MST7"),
+    ("US Mountain", "MST7MDT,M3.2.0,M11.1.0"),
+    ("Mexico City", "CST6"),
+    ("US Central", "CST6CDT,M3.2.0,M11.1.0"),
+    ("US Eastern", "EST5EDT,M3.2.0,M11.1.0"),
+    ("Atlantic Canada", "AST4ADT,M3.2.0,M11.1.0"),
+    ("Newfoundland", "NST3:30NDT,M3.2.0,M11.1.0"),
+    ("Brazil, Argentina", "<-03>3"),
+    ("UTC", "UTC0"),
+    ("UK, Ireland, Portugal", "GMT0BST,M3.5.0/1,M10.5.0"),
+    ("Central Europe", "CET-1CEST,M3.5.0,M10.5.0/3"),
+    ("Eastern Europe", "EET-2EEST,M3.5.0/3,M10.5.0/4"),
+    ("South Africa", "SAST-2"),
+    ("Turkey, Moscow", "<+03>-3"),
+    ("Dubai", "<+04>-4"),
+    ("Pakistan", "PKT-5"),
+    ("India", "IST-5:30"),
+    ("Bangladesh", "<+06>-6"),
+    ("Thailand, Vietnam", "<+07>-7"),
+    ("China, Singapore", "CST-8"),
+    ("Japan, Korea", "JST-9"),
+    ("South Australia", "ACST-9:30ACDT,M10.1.0,M4.1.0/3"),
+    ("Queensland", "AEST-10"),
+    ("Sydney, Melbourne", "AEST-10AEDT,M10.1.0,M4.1.0/3"),
+    ("New Zealand", "NZST-12NZDT,M9.5.0,M4.1.0/3"),
+];
+
 #[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
 #[serde(default)]
 pub struct Settings {
@@ -17,11 +50,20 @@ pub struct Settings {
     pub volume: u8,
     /// 1 to 10.
     pub brightness: u8,
+    pub wifi: bool,
+    /// A name from `TIME_ZONES`.
+    pub time_zone: String,
 }
 
 impl Default for Settings {
     fn default() -> Self {
-        Self { theme: crate::theme::THEMES[0].to_owned(), volume: 10, brightness: 7 }
+        Self {
+            theme: crate::theme::THEMES[0].to_owned(),
+            volume: 10,
+            brightness: 7,
+            wifi: false,
+            time_zone: "US Eastern".into(),
+        }
     }
 }
 
@@ -57,6 +99,11 @@ impl Settings {
         if let Err(e) = save(&card.join(FILE), self) {
             eprintln!("Can't save the settings: {e}");
         }
+    }
+
+    /// The time zone for the TZ variable.
+    pub fn tz(&self) -> &'static str {
+        TIME_ZONES.iter().find(|(name, _)| *name == self.time_zone).map_or("UTC0", |(_, rule)| rule)
     }
 
     pub fn level(&self, level: Level) -> u8 {

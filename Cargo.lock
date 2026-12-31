@@ -846,6 +846,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "send"
+version = "0.1.0"
+dependencies = [
+ "libc",
+ "ui",
+]
+
+[[package]]
 name = "serde"
 version = "1.0.230"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -894,6 +902,7 @@ version = "0.1.0"
 dependencies = [
  "device",
  "libc",
+ "send",
  "ui",
 ]
 

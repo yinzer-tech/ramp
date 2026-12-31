@@ -2,18 +2,21 @@
 
 use std::error::Error;
 use std::path::Path;
-use std::{fs, mem, ptr};
+use std::{env, fs, mem, ptr};
 
 use device::keys::{Key, Press};
 use device::{Flip, Screen};
-use ui::{Action, App, Button, Canvas, Level, Settings, Status};
+use ui::{Action, App, Button, Canvas, Level, Settings, Status, Watching};
 
 use crate::handheld::{Event, Handheld};
+use crate::network::{self, Network};
 use crate::power;
 use crate::supervisor::{Next, PLACE};
 
 /// How often the clock and battery are looked at.
 const STATUS_MS: u64 = 2000;
+/// How often Wi-Fi is asked how it is doing, while a screen shows it.
+const ONLINE_MS: u64 = 1000;
 /// Between looks at the lid and headphones.
 const IDLE_MS: u64 = 500;
 /// Between frames while something slides, and between looks at a held button.
@@ -39,6 +42,12 @@ pub fn run(card: &Path, switcher: bool) -> Result<(), Box<dyn Error>> {
 
     // After the first picture, because the gamepad may take a moment to appear.
     let mut handheld = Handheld::open()?;
+    let mut network = Network::new(card);
+    let mut wifi = app.settings().wifi;
+    let mut online_at = 0;
+    let mut watched = Watching::Nothing;
+    // Asked to sleep while a file was arriving.
+    let mut sleep_later = false;
     loop {
         let events = handheld.wait(if canvas.moving || handheld.holding() { FRAME_MS } else { IDLE_MS })?;
         let ms = handheld.ms();
@@ -58,8 +67,7 @@ pub fn run(card: &Path, switcher: bool) -> Result<(), Box<dyn Error>> {
                     None
                 }
                 Event::Press(Press::Sleep) => {
-                    power::sleep(app.settings());
-                    handheld.woke();
+                    sleep_later = true;
                     None
                 }
                 Event::Press(Press::PowerOff) => Some(Action::PowerOff),
@@ -71,7 +79,15 @@ pub fn run(card: &Path, switcher: bool) -> Result<(), Box<dyn Error>> {
             };
             match action {
                 None => {}
-                Some(Action::Apply(settings)) => apply(&settings),
+                Some(Action::Apply(settings)) => {
+                    apply(&settings);
+                    if settings.wifi != wifi {
+                        wifi = settings.wifi;
+                        network::switch(card, wifi);
+                    }
+                }
+                Some(Action::Join { ssid, password }) => network.join(ssid, password),
+                Some(Action::Forget(ssid)) => network.forget(&ssid),
                 Some(Action::Play(game)) => return leave(&app, &Next::Play(game.file)),
                 Some(Action::RunApp(folder)) => return leave(&app, &Next::App(folder)),
                 Some(Action::PowerOff) => {
@@ -80,6 +96,18 @@ pub fn run(card: &Path, switcher: bool) -> Result<(), Box<dyn Error>> {
                     power::off();
                 }
             }
+        }
+        if sleep_later && !network.busy() {
+            sleep_later = false;
+            power::sleep(card, app.settings());
+            handheld.woke();
+            changed = true;
+        }
+        let watching = app.watching();
+        if watching != watched || watching != Watching::Nothing && ms >= online_at + ONLINE_MS {
+            (watched, online_at) = (watching, ms);
+            let online = network.look(watching, ms);
+            changed |= app.set_online(online);
         }
         if ms >= status_at + STATUS_MS {
             status_at = ms;
@@ -125,6 +153,9 @@ fn leave(app: &App, next: &Next) -> Result<(), Box<dyn Error>> {
 }
 
 fn apply(settings: &Settings) {
+    // SAFETY: only this thread reads the clock through the C library, and all
+    // other reading of variables goes through Rust's, which waits its turn.
+    unsafe { env::set_var("TZ", settings.tz()) };
     Flip::set_brightness(settings.brightness);
     Flip::set_volume(settings.volume);
 }

@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Yinz: Send Games</title>
+<style>
+	:root {
+		--bg: #18181b; --panel: #27272a; --raised: #3f3f46; --text: #f4f4f5; --quiet: #a1a1aa;
+		--accent: #3b82f6; --button: #2563eb; --good: #4ade80; --bad: #f87171; --gold: #fbbf24;
+		color-scheme: dark;
+	}
+	@media (prefers-color-scheme: light) {
+		:root {
+			--bg: #fff; --panel: #f4f4f5; --raised: #d4d4d8; --text: #09090b; --quiet: #3f3f46;
+			--accent: #2563eb; --button: #2563eb; --good: #15803d; --bad: #b91c1c; --gold: #b45309;
+			color-scheme: light;
+		}
+	}
+	* { box-sizing: border-box; }
+	[hidden] { display: none !important; }
+	body { margin: 0 auto; max-width: 36rem; padding: 2.5rem 1.25rem; background: var(--bg); color: var(--text);
+		font: 1rem/1.5 Inter, system-ui, sans-serif; }
+	header { text-align: center; margin-bottom: 2rem; }
+	header svg { width: 8rem; color: var(--gold); }
+	h1 { margin: .5rem 0 0; font-size: 1.5rem; }
+	p { margin: .5rem 0; color: var(--quiet); }
+	label { display: block; margin: 1.25rem 0 .375rem; font-weight: 600; }
+	input[type=text], select { width: 100%; padding: .75rem; border: 1px solid var(--raised); border-radius: .75rem;
+		background: var(--panel); color: var(--text); font: inherit; }
+	#code { font-size: 1.75rem; letter-spacing: .4em; text-align: center; }
+	button { width: 100%; margin-top: 1rem; padding: .75rem; border: 0; border-radius: .75rem;
+		background: var(--button); color: #fff; font: inherit; font-weight: 600; cursor: pointer; }
+	#drop { display: block; margin-top: 1.25rem; padding: 2.5rem 1rem; border: 2px dashed var(--raised);
+		border-radius: 1rem; text-align: center; cursor: pointer; }
+	#drop.over { border-color: var(--accent); background: var(--panel); }
+	#files { position: absolute; opacity: 0; width: 1px; height: 1px; }
+	:focus-visible, #files:focus-visible + #drop { outline: 2px solid var(--accent); outline-offset: 2px; }
+	ul { list-style: none; margin: 1.5rem 0 0; padding: 0; }
+	li { margin-bottom: .5rem; padding: .75rem 1rem; border-radius: .75rem; background: var(--panel); }
+	li b { display: block; font-weight: 500; overflow-wrap: anywhere; }
+	li span { color: var(--quiet); font-size: .875rem; }
+	li.good span { color: var(--good); }
+	li.bad span, #wrong { color: var(--bad); }
+	progress { display: block; width: 100%; height: .375rem; margin: .375rem 0; accent-color: var(--accent); }
+</style>
+</head>
+<body>
+<header>
+	<svg viewBox="10 46 160 122" aria-hidden="true" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round">
+		<path stroke-width="8" d="M28 112H152M62 66V120M118 66V120"/>
+		<path stroke-width="6" d="M62 66Q90 118 118 66M62 66Q46 96 30 110M118 66Q134 96 150 110"/>
+		<path stroke-width="3" d="M76 89V112M90 92V112M104 89V112M50 88V112M130 88V112"/>
+		<path stroke-width="5" opacity=".7" d="M40 134q10-6 20 0t20 0 20 0 20 0 20 0M56 150q10-6 20 0t20 0 20 0"/>
+	</svg>
+	<h1>Send Games</h1>
+</header>
+<form id="enter">
+	<label for="code">Code on the handheld</label>
+	<input id="code" type="text" inputmode="numeric" autocomplete="off" maxlength="6" pattern="[0-9]{6}" required autofocus>
+	<button>Continue</button>
+	<p id="wrong" role="alert"></p>
+</form>
+<main id="send" hidden>
+	<label for="to">Send to</label>
+	<select id="to">{{consoles}}</select>
+	<input id="files" type="file" multiple>
+	<label id="drop" for="files">Drop files here, or click to choose</label>
+	<p>Box art goes to the same place as its game, as a PNG or JPG with the same name.
+		Files already on the card are never replaced.</p>
+	<ul id="list" aria-live="polite"></ul>
+</main>
+<script>
+	const $ = id => document.getElementById(id);
+	const waiting = [];
+	let code = "", sending = false;
+
+	function post(path, file, onProgress) {
+		return new Promise(done => {
+			const request = new XMLHttpRequest();
+			request.open("POST", path);
+			request.setRequestHeader("X-Code", code);
+			if (onProgress) request.upload.onprogress = onProgress;
+			request.onload = () => done(request.status === 200 ? "" : request.responseText || "That didn't work");
+			request.onerror = () => done("Can't reach the handheld. Is Send Games still open?");
+			request.send(file);
+		});
+	}
+
+	$("enter").onsubmit = async event => {
+		event.preventDefault();
+		code = $("code").value;
+		const wrong = await post("/code");
+		$("wrong").textContent = wrong;
+		if (wrong) return $("code").select();
+		$("enter").hidden = true;
+		$("send").hidden = false;
+		$("to").focus();
+	};
+
+	function add(files) {
+		const to = $("to").value, place = $("to").selectedOptions[0].textContent;
+		for (const file of files) {
+			const row = document.createElement("li"), name = document.createElement("b"), note = document.createElement("span");
+			name.textContent = file.name;
+			note.textContent = `${place}: waiting`;
+			row.append(name, note);
+			$("list").append(row);
+			waiting.push({ file, to, place, row, note });
+		}
+		if (!sending) send();
+	}
+
+	// One after another: a handheld's card is slow.
+	async function send() {
+		sending = true;
+		for (let next; (next = waiting.shift());) {
+			const { file, to, place, row, note } = next;
+			const where = `to=${encodeURIComponent(to)}&name=${encodeURIComponent(file.name)}`;
+			let wrong = await post(`/room?${where}&size=${file.size}`);
+			if (!wrong) {
+				const bar = document.createElement("progress");
+				bar.max = file.size || 1;
+				bar.setAttribute("aria-label", file.name);
+				note.before(bar);
+				wrong = await post(`/file?${where}`, file, event => {
+					bar.value = event.loaded;
+					note.textContent = `${place}: ${Math.floor(event.loaded * 100 / bar.max)}%`;
+				});
+				bar.remove();
+			}
+			note.textContent = wrong || `${place}: on the card`;
+			row.className = wrong ? "bad" : "good";
+		}
+		sending = false;
+	}
+
+	$("files").onchange = () => { add($("files").files); $("files").value = ""; };
+	// Anywhere on the page, or a near miss opens the file instead.
+	addEventListener("dragover", event => { event.preventDefault(); $("drop").classList.add("over"); });
+	addEventListener("dragleave", () => $("drop").classList.remove("over"));
+	addEventListener("drop", event => {
+		event.preventDefault();
+		$("drop").classList.remove("over");
+		if (!$("send").hidden) add(event.dataTransfer.files);
+	});
+	addEventListener("beforeunload", event => { if (sending) event.preventDefault(); });
+</script>
+</body>
+</html>
