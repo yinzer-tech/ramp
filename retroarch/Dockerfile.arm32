@@ -1,0 +1,6 @@
+# Debian 10: the last with the C library the Miyoo Minis have (glibc 2.28).
+FROM arm64v8/debian:buster-slim
+# Its support has ended, so its packages are on the archive server.
+RUN printf 'deb http://archive.debian.org/debian%s main\n' ' buster' '-security buster/updates' > /etc/apt/sources.list \
+	&& apt-get -o Acquire::Check-Valid-Until=false update && apt-get install -y --no-install-recommends \
+	build-essential crossbuild-essential-armhf cmake git ca-certificates pkg-config python3

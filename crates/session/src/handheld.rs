@@ -4,7 +4,7 @@ use std::io;
 use std::time::Instant;
 
 use device::keys::{Controls, Press};
-use device::{Flip, Input};
+use device::{Input, Miyoo};
 
 pub enum Event {
     Press(Press),
@@ -24,10 +24,10 @@ pub struct Handheld {
 impl Handheld {
     pub fn open() -> io::Result<Self> {
         Ok(Self {
-            input: Input::open(Flip::PAD)?,
+            input: Input::open()?,
             controls: Controls::default(),
             start: Instant::now(),
-            headphones: Flip::headphones(),
+            headphones: Miyoo::headphones(),
             settled_at: None,
         })
     }
@@ -48,7 +48,7 @@ impl Handheld {
             Err(e) => {
                 // The gamepad is a program's, and that can be restarted.
                 eprintln!("The buttons went away: {e}");
-                self.input = Input::open(Flip::PAD)?;
+                self.input = Input::open()?;
                 Vec::new()
             }
         };
@@ -56,10 +56,10 @@ impl Handheld {
         let mut presses: Vec<Press> =
             keys.into_iter().filter_map(|(key, down)| self.controls.key(key, down, ms)).collect();
         presses.extend(self.controls.tick(ms));
-        presses.extend(self.controls.lid(Flip::lid_closed()));
+        presses.extend(self.controls.lid(Miyoo::lid_closed()));
         let mut events: Vec<Event> = presses.into_iter().map(Event::Press).collect();
 
-        if Flip::headphones() == self.headphones {
+        if Miyoo::headphones() == self.headphones {
             self.settled_at = None;
         } else if ms >= *self.settled_at.get_or_insert(ms + 300) {
             self.headphones = !self.headphones;
@@ -71,6 +71,8 @@ impl Handheld {
 
     /// Call after sleeping, so that the press that woke it isn't one more.
     pub fn woke(&mut self) {
+        // Nor the buttons pressed while it only seemed to be asleep.
+        while self.input.wait(0).is_ok_and(|keys| !keys.is_empty()) {}
         self.controls.woke(self.ms());
     }
 }

@@ -2,6 +2,7 @@
 # Runs inside the container: fetch one entry of versions.txt and build it.
 set -eu
 name=$1
+bits=$2
 read -r _ commit makefile <<EOF
 $(grep "^$name " /recipe/versions.txt)
 EOF
@@ -14,7 +15,32 @@ if [ "$(git rev-parse -q --verify HEAD || true)" != "$commit" ]; then
 	git submodule update --init --depth 1 -q || true
 fi
 
-if [ "$name" = RetroArch ]; then
+strip=strip
+if [ "$bits" = arm32 ]; then
+	# The Minis' processor, and nothing needed from them but the C library.
+	export CROSS_COMPILE=arm-linux-gnueabihf-
+	strip=${CROSS_COMPILE}strip
+	export CC="${CROSS_COMPILE}gcc" CXX="${CROSS_COMPILE}g++" AR="${CROSS_COMPILE}ar"
+	export CFLAGS="-mcpu=cortex-a7 -mfpu=neon-vfpv4 -mfloat-abi=hard"
+	export CXXFLAGS="$CFLAGS" LDFLAGS="-static-libgcc -static-libstdc++"
+fi
+
+if [ "$name" = RetroArch ] && [ "$bits" = arm32 ]; then
+	# Our own screen, sound and buttons, in place of three that no Miyoo has.
+	cp /recipe/mini/screen.c gfx/drivers/omap_gfx.c
+	cp /recipe/mini/sound.c audio/drivers/oss.c
+	cp /recipe/mini/buttons.c input/drivers_joypad/parport_joypad.c
+	./configure --host=arm-linux-gnueabihf --enable-omap --enable-oss --enable-parport --enable-neon --enable-floathard \
+		--enable-rgui --enable-networking --enable-command --enable-builtinzlib --enable-7zip \
+		--disable-sdl --disable-sdl2 --disable-x11 --disable-wayland --disable-kms --disable-egl --disable-vulkan \
+		--disable-opengl --disable-opengles --disable-opengl1 --disable-opengl_core --disable-alsa --disable-tinyalsa \
+		--disable-audioio --disable-udev --disable-pulse --disable-jack --disable-pipewire --disable-rsound \
+		--disable-materialui --disable-xmb --disable-ozone --disable-freetype --disable-ffmpeg --disable-mpv \
+		--disable-qt --disable-discord --disable-cheevos --disable-netplaydiscovery --disable-translate \
+		--disable-microphone --disable-cdrom --disable-v4l2 --disable-libusb --disable-hid --disable-ssl
+	make -j5 LINK="$CXX $LDFLAGS"
+	$strip -o /out/retroarch retroarch
+elif [ "$name" = RetroArch ]; then
 	# SDL opens the screen, so no desktop, KMS or Vulkan code. Nothing that
 	# goes online by itself, and no menus that need artwork.
 	./configure --enable-sdl2 --enable-opengles --enable-alsa --enable-udev \
@@ -31,15 +57,17 @@ if [ "$name" = RetroArch ]; then
 	make -j5
 	strip -o /out/retroarch retroarch
 elif [ "$name" = mgba ]; then
-	cmake -S . -B out -DLIBMGBA_ONLY=ON -DBUILD_LIBRETRO=ON -DSKIP_LIBRARY=ON -DCMAKE_BUILD_TYPE=Release
-	cmake --build out -j5
-	strip -o /out/cores/mgba_libretro.so out/mgba_libretro.so
+	extra=
+	[ "$bits" = arm32 ] && extra="-DCMAKE_SYSTEM_NAME=Linux -DCMAKE_SYSTEM_PROCESSOR=armv7l"
+	cmake -S . -B out -DLIBMGBA_ONLY=ON -DBUILD_LIBRETRO=ON -DSKIP_LIBRARY=ON -DCMAKE_BUILD_TYPE=Release $extra
+	cmake --build out -- -j5
+	$strip -o /out/cores/mgba_libretro.so out/mgba_libretro.so
 else
 	cd "$(dirname "$makefile")"
 	extra=
 	[ "$name" = pcsx_rearmed ] && extra="DYNAREC=ari64"
 	make -j5 -f "$(basename "$makefile")" platform=unix $extra
-	for so in *_libretro.so; do strip -o "/out/cores/$so" "$so"; done
+	for so in *_libretro.so; do $strip -o "/out/cores/$so" "$so"; done
 fi
 
 # Their licences ask to be passed on with them.

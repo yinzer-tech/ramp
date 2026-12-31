@@ -6,12 +6,13 @@ the handheld is back to stock. On screen it is called **Yinz**.
 
 For the Flip and Flip V2, Mini, Mini Plus, Mini Flip and A30.
 
-**Being tested on the Flip V2.** The menu, games and sleep work there. Wi-Fi and Send Games
-are new and not tried on one yet, and the other models don't start it yet.
+**Being tested.** The menu, games, sleep and Wi-Fi work on a Flip V2. The Mini, Mini Plus and
+Mini Flip are new and not tried on a real one yet, and have no Wi-Fi in Yinz so far. The A30
+doesn't start it yet.
 
 ## Put it on a card
 
-1. Format a card as FAT32 (called MS-DOS (FAT) on a Mac). A Flip can't read exFAT.
+1. Format a card as FAT32 (called MS-DOS (FAT) on a Mac). The handhelds can't read exFAT.
 2. Unpack onto it, with the card's own name in place of CARD. Use this command, not
    Finder, which hides one of the folders:
 
@@ -34,9 +35,12 @@ PlayStation games run better with your own BIOS file in `Bios`.
 | Menu, in a game | Save and open the game switcher |
 | Menu, held in a game | RetroArch's own menu |
 
+The Minis can't really sleep: the game stops and the screen goes off, but the battery keeps
+draining slowly. Switch off if you won't be back soon.
+
 Switched off during a game, or out of battery? The next start goes straight back to it.
 
-## Wi-Fi and sending games
+## Wi-Fi and sending games (Flip only)
 
 Turn Wi-Fi on and pick a network in Settings. It sets the clock, and lets you copy games
 without taking the card out: open Apps, then Send Games, and follow the screen on a computer
@@ -60,7 +64,8 @@ can be found, and otherwise the handheld switches off.
     cargo run -p preview                 the screens in a window (arrows, A, B, X)
     cargo run -p preview -- 752x560      the same at the larger screen size
     cargo run -p preview -- shots        draw the pictures in shots/ again
-    retroarch/build.sh                   RetroArch and its cores, in Docker (first time only)
+    retroarch/build.sh arm64             RetroArch and its cores for the Flip, in Docker (first time only)
+    retroarch/build.sh arm32             the same for the Minis
     ./build.sh                           pack build/ramp.zip
     test/run                             pack it and run every check
 
@@ -88,11 +93,14 @@ Free to use and change, never to sell. The code is under the
 [CC BY-NC-SA 4.0](LICENSE-artwork).
 
 - **RetroArch** and its cores (Gambatte, mGBA, FCEUmm, Snes9x, Genesis Plus GX, PCSX
-  ReARMed) are built unchanged from github.com/libretro, at the versions in
-  [versions.txt](retroarch/versions.txt). Each keeps its own licence, in `Yinz/licences`
+  ReARMed) are built from github.com/libretro, at the versions in
+  [versions.txt](retroarch/versions.txt). They are unchanged, except that RetroArch for the
+  Minis has our own drivers for their screen, sound and buttons, in `retroarch/mini`. Each keeps its own licence, in `Yinz/licences`
   on the card.
 - **Inter**, Copyright 2020 The Inter Project Authors, SIL Open Font License 1.1.
 - **Droid Sans Fallback**, Copyright Google Corporation, Apache License 2.0. It covers
   Japanese and Chinese, but not Korean.
+- [Allium](https://github.com/goweiwen/Allium) (MIT) showed how the Minis' battery, volume and
+  backlight work.
 - [Onion](https://github.com/OnionUI/Onion) inspired the layout. Ramp contains none of its
   code or artwork.

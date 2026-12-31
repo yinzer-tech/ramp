@@ -7,7 +7,7 @@ use std::path::Path;
 use std::process::{Child, Command, Stdio};
 use std::time::{Duration, Instant};
 
-use device::Flip;
+use device::Miyoo;
 use device::keys::Press;
 use ui::{Game, Level, Settings};
 
@@ -95,21 +95,24 @@ pub fn play(card: &Path, file: &str) -> io::Result<Ended> {
     if !config.exists() {
         fs::write(&config, "")?;
     }
+    let programs = yinz.join(Miyoo::programs());
+    Miyoo::playing(true);
     let log = File::create(saves.join("Yinz/retroarch.log"))?;
-    let mut child = Command::new(yinz.join("arm64/retroarch"))
+    let mut child = Command::new(programs.join("retroarch"))
         .arg("--verbose")
         .arg("--config")
         .arg(&config)
         .arg("--appendconfig")
-        .arg(yinz.join("retroarch.cfg"))
+        // Both, one after the other.
+        .arg(format!("{0}/retroarch.cfg|{0}/{1}", yinz.display(), Miyoo::retroarch()))
         .arg("-L")
-        .arg(yinz.join(format!("arm64/cores/{core}_libretro.so")))
+        .arg(programs.join(format!("cores/{core}_libretro.so")))
         .arg(card.join("Roms").join(file))
         // "~" in retroarch.cfg.
         .env("HOME", card)
         // Or it leaves a .config folder on the card.
         .env("XDG_CONFIG_HOME", "/tmp/yinz")
-        .env("LD_LIBRARY_PATH", Flip::LIBRARIES)
+        .env("LD_LIBRARY_PATH", Miyoo::libraries())
         .env("SDL_VIDEODRIVER", "KMSDRM")
         // Some cartridges have a clock.
         .env("TZ", Settings::load(card).tz())
@@ -123,9 +126,15 @@ pub fn play(card: &Path, file: &str) -> io::Result<Ended> {
         let _ = child.kill();
     }
     let status = child.wait()?;
+    Miyoo::playing(false);
     println!("{file} ended: {status}");
     note(card, matches!(result, Ok(Ended::SwitchOff)).then_some(file));
     result
+}
+
+fn signal(child: &Child, signal: libc::c_int) {
+    // SAFETY: only used before the child is waited for, so its number is still its own.
+    unsafe { libc::kill(child.id() as libc::pid_t, signal) };
 }
 
 /// Look after the buttons until the game ends.
@@ -154,20 +163,27 @@ fn watch(card: &Path, file: &str, child: &mut Child) -> io::Result<Ended> {
                 Event::Press(Press::Volume(up)) => {
                     let before = settings.volume;
                     settings.step(Level::Volume, up);
-                    Flip::change_volume(before, settings.volume);
+                    Miyoo::change_volume(before, settings.volume);
                     changed = Some((Level::Volume, handheld.ms()));
                 }
                 Event::Press(Press::Brightness(up)) => {
                     settings.step(Level::Brightness, up);
-                    Flip::set_brightness(settings.brightness);
+                    Miyoo::set_brightness(settings.brightness);
                     changed = Some((Level::Brightness, handheld.ms()));
                 }
                 Event::Press(Press::Sleep) => {
                     settings.save(card);
+                    // Where it only naps, the game would play on in the dark.
+                    if Miyoo::only_naps() {
+                        signal(child, libc::SIGSTOP);
+                    }
                     power::sleep(card, &settings);
+                    if Miyoo::only_naps() {
+                        signal(child, libc::SIGCONT);
+                    }
                     handheld.woke();
                 }
-                Event::Headphones => Flip::set_volume(settings.volume),
+                Event::Headphones => Miyoo::set_volume(settings.volume),
             }
         }
         let ms = handheld.ms();
@@ -184,8 +200,7 @@ fn watch(card: &Path, file: &str, child: &mut Child) -> io::Result<Ended> {
         match leaving.as_ref().map(|(_, at)| at.elapsed()) {
             Some(t) if t > Duration::from_secs(10) => child.kill()?,
             Some(t) if t > Duration::from_secs(5) => {
-                // SAFETY: the child has not been waited for, so its number is still its own.
-                unsafe { libc::kill(child.id() as libc::pid_t, libc::SIGTERM) };
+                signal(child, libc::SIGTERM);
             }
             _ => {}
         }

@@ -2,6 +2,7 @@
 
 use std::path::{Path, PathBuf};
 
+use device::Miyoo;
 use device::keeper;
 use device::wifi::{self, Saved};
 use send::Server;
@@ -96,8 +97,11 @@ impl Network {
     }
 }
 
-/// Turn Wi-Fi on or off.
+/// Turn Wi-Fi on or off, where there is any.
 pub fn switch(card: &Path, on: bool) {
+    if !Miyoo::has_wifi() {
+        return;
+    }
     if on { keeper::start(card) } else { keeper::stop() }
 }
 

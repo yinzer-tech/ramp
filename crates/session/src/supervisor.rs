@@ -5,7 +5,7 @@ use std::process::{Command, ExitCode};
 use std::time::{Duration, Instant};
 use std::{env, fs, io};
 
-use device::{Flip, clock};
+use device::{Miyoo, clock};
 use ui::Settings;
 
 use crate::game::{self, Ended};
@@ -49,19 +49,24 @@ impl Next {
 /// Returns only if the menu can't be kept running. The card's start script then
 /// hands over to stock.
 pub fn run(card: &Path) -> ExitCode {
-    if !Flip::is_this() {
-        eprintln!("This is not a Flip");
+    let Some(name) = Miyoo::name() else {
+        eprintln!("This is not a handheld that Yinz knows");
         return ExitCode::FAILURE;
-    }
+    };
+    println!("Yinz {} on a {name}", env!("CARGO_PKG_VERSION"));
     let _ = fs::remove_dir_all(FOLDER);
     if let Err(e) = fs::create_dir_all(FOLDER) {
         eprintln!("Can't make {FOLDER}: {e}");
         return ExitCode::FAILURE;
     }
     clock::not_behind(card);
-    Flip::start();
+    Miyoo::start();
+    // The menu does this too, but a game may come first.
+    let settings = Settings::load(card);
+    Miyoo::set_brightness(settings.brightness);
+    Miyoo::set_volume(settings.volume);
     // Off means cutting its power, which it has after every start.
-    network::switch(card, Settings::load(card).wifi);
+    network::switch(card, settings.wifi);
     let me = env::current_exe().unwrap_or_else(|_| "/proc/self/exe".into());
     let mut crashes = 0;
     let mut next = game::unfinished(card).map(Next::Play);

@@ -8,17 +8,19 @@ root = pathlib.Path(__file__).resolve().parent.parent
 card = zipfile.ZipFile(root / "build/ramp.zip")
 wrong = []
 CORES = {"gambatte", "mgba", "fceumm", "snes9x", "genesis_plus_gx", "pcsx_rearmed"}
-programs = {"Yinz/arm64/yinz", "Yinz/arm64/retroarch"} | {f"Yinz/arm64/cores/{c}_libretro.so" for c in CORES}
+# Each folder's programs: 64 or 32 bits, and the number for that processor.
+KINDS = {"arm64": (2, 183), "arm32": (1, 40)}
+programs = {f"Yinz/{k}/{p}" for k in KINDS for p in ["yinz", "retroarch", *(f"cores/{c}_libretro.so" for c in CORES)]}
 found = set()
 for info in card.infolist():
     name, data = info.filename, card.read(info)
     if data[:4] == b"\x7fELF":
         found.add(name)
-        if data[4] != 2 or data[18] != 183:
-            wrong.append(f"{name} is not a 64-bit ARM program")
+        if KINDS.get(name.split("/")[1]) != (data[4], data[18]):
+            wrong.append(f"{name} is for another processor")
     if re.search(r"\.(img|bin|squashfs|ubi|fw|dtb)$|flash|/\.DS_Store", name, re.I):
         wrong.append(f"{name} looks like firmware")
-    if data[:2] == b"#!" or name == "Yinz/arm64/yinz":
+    if data[:2] == b"#!" or name.endswith("/yinz"):
         if bad := re.search(rb"/dev/(mtd|mmcblk|nand)|flashcp|flash_erase|nandwrite|mkfs", data):
             wrong.append(f"{name} mentions {bad[0].decode()}")
     if data[:2] == b"#!" and not info.external_attr >> 16 & 0o100:
@@ -27,7 +29,7 @@ if found != programs:
     wrong.append(f"programs differ: {sorted(found ^ programs)}")
 names = set(card.namelist())
 licences = {f"Yinz/licences/{line.split()[0]}.txt" for line in (root / "retroarch/versions.txt").open() if line[0] != "#"}
-for need in {"miyoo355/app/MainUI", ".tmp_update/updater", "Yinz/start.sh", "Yinz/retroarch.cfg", "Yinz/LICENSE"} | licences:
+for need in {"miyoo355/app/MainUI", ".tmp_update/updater", "Yinz/start.sh", "Yinz/retroarch.cfg", "Yinz/flip.cfg", "Yinz/mini.cfg", "Yinz/LICENSE"} | licences:
     if need not in names:
         wrong.append(f"{need} is missing")
 print("\n".join("FAILED: " + w for w in wrong) or "ok: package contents")

@@ -1,3 +1,3 @@
 #!/bin/sh
-# Started instead of the above on a Flip that once ran spruceOS or NextUI.
+# Stock starts this on a Mini, and on a Flip that once ran spruceOS or NextUI.
 exec /bin/sh "$(dirname "$0")/../Yinz/start.sh"

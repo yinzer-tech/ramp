@@ -244,6 +244,7 @@ fn quick(card: &Card) -> App {
             level: None,
             online: Online::default(),
             typing: Typing::default(),
+            rows: SETTINGS.into(),
         }
     })
 }
@@ -378,4 +379,15 @@ fn time_zones_are_kept() {
     press(&mut app, &[Left, A, Down, Down, Down, Down, Left]);
     assert_eq!(app.settings().time_zone, "US Central");
     assert_eq!(Settings::load(&card.0), *app.settings());
+}
+
+#[test]
+fn without_wifi() {
+    let card = Card::new(&[]);
+    let mut app = card.app();
+    app.hide_wifi();
+    assert!(!app.rows.contains(&"Wi-Fi") && app.apps.iter().all(|a| a.name != "Send Games"));
+    // The rows after it still do what they say.
+    press(&mut app, &[Button::Left, Button::A, Button::Up]);
+    assert_eq!(app.press(Button::A, 0), Some(Action::PowerOff));
 }

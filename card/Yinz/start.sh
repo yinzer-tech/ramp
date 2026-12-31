@@ -7,7 +7,8 @@ mkdir -p "$logs"
 [ -f "$logs/log.txt" ] && mv -f "$logs/log.txt" "$logs/log-before.txt"
 
 # Run from memory, so that the program itself doesn't keep the card busy.
-cp "$yinz/arm64/yinz" /tmp/yinz-program && chmod +x /tmp/yinz-program
+case $(uname -m) in aarch64) bits=arm64 ;; *) bits=arm32 ;; esac
+cp "$yinz/$bits/yinz" /tmp/yinz-program && chmod +x /tmp/yinz-program
 cd /
 /tmp/yinz-program session "$card" > "$logs/log.txt" 2>&1
 
@@ -16,6 +17,9 @@ cd /
 stock=/usr/miyoo/bin/MainUI
 if [ -x "$stock" ]; then
 	cd /usr/miyoo/bin && LD_LIBRARY_PATH=/usr/miyoo/lib:/usr/lib:/lib exec "$stock"
+fi
+if [ -x /customer/app/MainUI ]; then
+	cd /customer/app && LD_LIBRARY_PATH=/customer/lib:/config/lib:/lib exec ./MainUI
 fi
 sync
 poweroff

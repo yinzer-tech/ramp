@@ -6,6 +6,8 @@ use std::io::Write;
 use std::path::Path;
 use std::process::{Command, Stdio};
 
+use crate::write;
+
 pub struct Flip;
 
 const PAD: &str = "MIYOO Player1";
@@ -140,12 +142,4 @@ fn route_script(level: u8, headphones: bool) -> String {
     let other = if loudness == 100 { 95 } else { 100 };
     let output = if headphones { 3 } else { 2 };
     format!("cset numid=2 0\ncset numid=5 {other}\ncset numid=2 {output}\ncset numid=5 {loudness}\n")
-}
-
-fn write(path: &str, value: &str) -> bool {
-    let result = fs::write(path, value);
-    if let Err(e) = &result {
-        eprintln!("Can't write {path}: {e}");
-    }
-    result.is_ok()
 }

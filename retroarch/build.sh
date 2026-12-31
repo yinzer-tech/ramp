@@ -1,18 +1,20 @@
 #!/bin/sh
-# Build RetroArch and the cores for the 64-bit devices into build/retroarch/arm64.
-#   retroarch/build.sh               everything
-#   retroarch/build.sh mgba          only what is named
+# Build RetroArch and the cores into build/retroarch: arm64 for the Flip, arm32
+# for the Minis.
+#   retroarch/build.sh arm32         everything for the Minis
+#   retroarch/build.sh arm64 mgba    only what is named
 # Sources are kept in a Docker volume, so a second run only builds what changed.
 set -eu
 cd "$(dirname "$0")/.."
-docker build -q -t ramp-build-arm64 -f retroarch/Dockerfile.arm64 retroarch >/dev/null
-out="$PWD/build/retroarch/arm64"
+case ${1:-} in arm64 | arm32) bits=$1; shift ;; *) echo "usage: retroarch/build.sh arm64|arm32 [NAME...]"; exit 1 ;; esac
+docker build -q -t "ramp-build-$bits" -f "retroarch/Dockerfile.$bits" retroarch >/dev/null
+out="$PWD/build/retroarch/$bits"
 mkdir -p "$out/cores" "$out/logs"
 names=${*:-$(grep -v '^#' retroarch/versions.txt | cut -d' ' -f1)}
 
 build_one() {
-	docker run --rm --cpus 5 -v ramp-src-arm64:/src -v "$out:/out" \
-		-v "$PWD/retroarch:/recipe:ro" ramp-build-arm64 sh /recipe/build-one.sh "$1" \
+	docker run --rm --cpus 5 -v "ramp-src-$bits:/src" -v "$out:/out" \
+		-v "$PWD/retroarch:/recipe:ro" "ramp-build-$bits" sh "/recipe/build-one.sh" "$1" "$bits" \
 		> "$out/logs/$1.log" 2>&1 && echo "built $1" || { echo "FAILED $1, see $out/logs/$1.log"; return 1; }
 }
 

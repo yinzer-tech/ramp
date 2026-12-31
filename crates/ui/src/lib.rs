@@ -127,6 +127,8 @@ pub struct App {
     level: Option<(Level, u64)>,
     online: Online,
     typing: Typing,
+    /// The rows of the Settings screen.
+    rows: Vec<&'static str>,
 }
 
 impl App {
@@ -149,9 +151,16 @@ impl App {
             level: None,
             online: Online::default(),
             typing: Typing::default(),
+            rows: SETTINGS.into(),
             settings,
             about,
         }
+    }
+
+    /// For a handheld without Wi-Fi: leave out what needs it.
+    pub fn hide_wifi(&mut self) {
+        self.rows.retain(|r| *r != "Wi-Fi");
+        self.apps.retain(|a| !a.folder.as_os_str().is_empty());
     }
 
     pub fn settings(&self) -> &Settings {
@@ -213,7 +222,7 @@ impl App {
             Screen::Recents | Screen::Switcher | Screen::Favorites | Screen::Games(_) => self.games(screen).len(),
             Screen::Systems => self.systems.len(),
             Screen::Apps => self.apps.len(),
-            Screen::Settings => SETTINGS.len(),
+            Screen::Settings => self.rows.len(),
             Screen::About => self.about.len(),
             Screen::Wifi if self.settings.wifi => 1 + self.online.networks.len(),
             Screen::Wifi => 1,
@@ -290,7 +299,7 @@ impl App {
                 Screen::Send
             }
             Screen::Apps => return self.apps.get(cursor).map(|a| Action::RunApp(a.folder.clone())),
-            Screen::Settings => match SETTINGS[cursor] {
+            Screen::Settings => match self.rows[cursor] {
                 "Theme" | "Time Zone" => return self.adjust(cursor, true),
                 "Wi-Fi" => Screen::Wifi,
                 "About This Device" => Screen::About,
@@ -307,7 +316,7 @@ impl App {
 
     fn adjust(&mut self, row: usize, up: bool) -> Option<Action> {
         let before = self.settings.clone();
-        match SETTINGS[row] {
+        match self.rows[row] {
             "Volume" => self.settings.step(Level::Volume, up),
             "Brightness" => self.settings.step(Level::Brightness, up),
             "Theme" => {
@@ -467,7 +476,7 @@ impl App {
             _ if self.count(screen) == 0 => "",
             Screen::Systems | Screen::Apps => "Open",
             Screen::Recents | Screen::Switcher | Screen::Favorites | Screen::Games(_) => "Play",
-            Screen::Settings => match SETTINGS[cursor] {
+            Screen::Settings => match self.rows[cursor] {
                 "Theme" | "Time Zone" => "Change",
                 "Wi-Fi" | "About This Device" => "Open",
                 "Power Off" => "Turn Off",
@@ -644,7 +653,7 @@ impl App {
             }
             return;
         }
-        for (n, name) in SETTINGS.iter().enumerate() {
+        for (n, name) in self.rows.iter().enumerate() {
             let y = LIST_TOP + n as f32 * ROW;
             let middle = y + ROW / 2.0;
             let selected = n == view.cursor;

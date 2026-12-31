@@ -5,7 +5,7 @@ use std::path::Path;
 use std::{env, fs, mem, ptr};
 
 use device::keys::{Key, Press};
-use device::{Flip, Screen};
+use device::{Miyoo, Screen};
 use ui::{Action, App, Button, Canvas, Level, Settings, Status, Watching};
 
 use crate::handheld::{Event, Handheld};
@@ -24,10 +24,13 @@ const FRAME_MS: u64 = 16;
 
 /// `switcher` opens the game switcher, otherwise it opens where it was.
 pub fn run(card: &Path, switcher: bool) -> Result<(), Box<dyn Error>> {
-    let mut screen = Screen::open(Path::new(Flip::SCREEN))?;
+    let mut screen = Screen::open()?;
     let (width, height) = screen.size();
     let mut canvas = Canvas::new(width, height);
     let mut app = App::new(card, about());
+    if !Miyoo::has_wifi() {
+        app.hide_wifi();
+    }
     if switcher {
         app.open_switcher();
     } else if let Ok(place) = fs::read_to_string(PLACE) {
@@ -58,12 +61,12 @@ pub fn run(card: &Path, switcher: bool) -> Result<(), Box<dyn Error>> {
                 Event::Press(Press::Volume(up)) => {
                     let before = app.settings().volume;
                     app.step_level(Level::Volume, up, ms);
-                    Flip::change_volume(before, app.settings().volume);
+                    Miyoo::change_volume(before, app.settings().volume);
                     None
                 }
                 Event::Press(Press::Brightness(up)) => {
                     app.step_level(Level::Brightness, up, ms);
-                    Flip::set_brightness(app.settings().brightness);
+                    Miyoo::set_brightness(app.settings().brightness);
                     None
                 }
                 Event::Press(Press::Sleep) => {
@@ -73,7 +76,7 @@ pub fn run(card: &Path, switcher: bool) -> Result<(), Box<dyn Error>> {
                 Event::Press(Press::PowerOff) => Some(Action::PowerOff),
                 Event::Press(Press::MenuTap | Press::MenuHold) => None,
                 Event::Headphones => {
-                    Flip::set_volume(app.settings().volume);
+                    Miyoo::set_volume(app.settings().volume);
                     None
                 }
             };
@@ -125,7 +128,7 @@ pub fn run(card: &Path, switcher: bool) -> Result<(), Box<dyn Error>> {
 /// The picture for switching off from a game. Keep what it returns: the picture
 /// goes when that does.
 pub fn goodbye(card: &Path) -> std::io::Result<Screen> {
-    let mut screen = Screen::open(Path::new(Flip::SCREEN))?;
+    let mut screen = Screen::open()?;
     let (width, height) = screen.size();
     let mut canvas = Canvas::new(width, height);
     App::new(card, Vec::new()).draw_goodbye(&mut canvas);
@@ -156,16 +159,16 @@ fn apply(settings: &Settings) {
     // SAFETY: only this thread reads the clock through the C library, and all
     // other reading of variables goes through Rust's, which waits its turn.
     unsafe { env::set_var("TZ", settings.tz()) };
-    Flip::set_brightness(settings.brightness);
-    Flip::set_volume(settings.volume);
+    Miyoo::set_brightness(settings.brightness);
+    Miyoo::set_volume(settings.volume);
 }
 
 fn about() -> Vec<(String, String)> {
     let row = |a: &str, b: &str| (a.to_owned(), b.to_owned());
     vec![
-        row("Device", Flip::NAME),
+        row("Device", Miyoo::name().unwrap_or_default()),
         row("Yinz version", env!("CARGO_PKG_VERSION")),
-        row("Miyoo firmware", &Flip::firmware()),
+        row("Miyoo firmware", &Miyoo::firmware()),
     ]
 }
 
@@ -177,6 +180,6 @@ fn status() -> Status {
         libc::localtime_r(&seconds, &mut time);
         time
     };
-    let (battery, charging) = Flip::battery();
+    let (battery, charging) = Miyoo::battery();
     Status { hour: time.tm_hour as u8, minute: time.tm_min as u8, battery, charging }
 }

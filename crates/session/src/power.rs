@@ -6,7 +6,7 @@ use std::process::Command;
 use std::thread::sleep as wait;
 use std::time::Duration;
 
-use device::Flip;
+use device::Miyoo;
 use ui::Settings;
 
 use crate::network;
@@ -20,13 +20,13 @@ pub fn sleep(card: &Path, settings: &Settings) {
     }
     println!("Sleeping");
     // Anything may wake it, a charger for one. With the lid closed it goes back.
-    while Flip::sleep() && Flip::lid_closed() {
+    while Miyoo::sleep() && Miyoo::lid_closed() {
         wait(Duration::from_secs(1));
     }
     println!("Awake");
     // The sound chip forgets these.
-    Flip::set_volume(settings.volume);
-    Flip::set_brightness(settings.brightness);
+    Miyoo::set_volume(settings.volume);
+    Miyoo::set_brightness(settings.brightness);
     if settings.wifi {
         network::switch(card, true);
     }
@@ -42,7 +42,7 @@ pub fn off() -> ! {
         eprintln!("Can't make the card read-only: {e}");
     }
     wait(Duration::from_millis(500));
-    if let Err(e) = Command::new("poweroff").status() {
+    if let Err(e) = Command::new(Miyoo::off_command()).status() {
         eprintln!("Can't power off: {e}");
     }
     loop {

@@ -1,15 +1,19 @@
 #!/bin/sh
-# Pack build/ramp.zip: unzip it onto a FAT32 card. Run retroarch/build.sh first.
+# Pack build/ramp.zip: unzip it onto a FAT32 card. Run retroarch/build.sh first,
+# for arm64 (the Flip) and arm32 (the Minis).
 set -eu
 cd "$(dirname "$0")"
-target=aarch64-unknown-linux-musl
-cargo build -q --release -p session --target "$target"
 rm -rf build/zip build/ramp.zip
 mkdir -p build/zip
 cp -R card/ build/zip/
-mkdir -p build/zip/Yinz/arm64/cores build/zip/Yinz/licences build/zip/Bios build/zip/Apps
-cp "target/$target/release/yinz" build/retroarch/arm64/retroarch build/zip/Yinz/arm64/
-cp build/retroarch/arm64/cores/*_libretro.so build/zip/Yinz/arm64/cores/
+mkdir -p build/zip/Yinz/licences build/zip/Bios build/zip/Apps
+for both in arm64:aarch64-unknown-linux-musl arm32:armv7-unknown-linux-musleabihf; do
+	bits=${both%%:*} target=${both#*:}
+	cargo build -q --release -p session --target "$target"
+	mkdir -p "build/zip/Yinz/$bits/cores"
+	cp "target/$target/release/yinz" "build/retroarch/$bits/retroarch" "build/zip/Yinz/$bits/"
+	cp "build/retroarch/$bits/cores/"*_libretro.so "build/zip/Yinz/$bits/cores/"
+done
 cp LICENSE README.md retroarch/versions.txt build/zip/Yinz/
 cp LICENSE-artwork assets/*-LICENSE.txt build/retroarch/arm64/licences/* build/zip/Yinz/licences/
 for console in GB GBC GBA FC SFC MD MS GG PS; do mkdir -p "build/zip/Roms/$console/Imgs"; done
