@@ -1,0 +1,6 @@
+#!/bin/sh
+# Play a tiny PSP program on the packed card, drawn in software, in Docker.
+set -eu
+cd "$(dirname "$0")/.."
+test/image
+docker run --rm --privileged -v "$PWD/build/zip:/zip:ro" -v "$PWD/test:/test:ro" ramp-test python3 /test/psp.py

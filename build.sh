@@ -16,10 +16,13 @@ for both in arm64:aarch64-unknown-linux-musl arm32:armv7-unknown-linux-musleabih
 	cp "target/$target/release/yinz" "build/retroarch/$bits/retroarch" "build/zip/Yinz/$bits/"
 	cp "build/retroarch/$bits/cores/"*_libretro.so "build/zip/Yinz/$bits/cores/"
 done
+# PPSSPP looks for its files in a folder of this name.
+mkdir build/zip/Yinz/psp
+cp -R build/retroarch/arm64/ppsspp build/zip/Yinz/psp/PPSSPP
 echo "${1:-trial}" > build/zip/Yinz/version
 cp LICENSE README.md retroarch/versions.txt build/zip/Yinz/
 cp LICENSE-artwork assets/*-LICENSE.txt build/retroarch/arm64/licences/* build/zip/Yinz/licences/
-for console in GB GBC GBA FC SFC MD MS GG PS NGP NEOGEO ARCADE N64; do mkdir -p "build/zip/Roms/$console/Imgs"; done
+for console in GB GBC GBA FC SFC MD MS GG PS NGP NEOGEO ARCADE N64 PSP; do mkdir -p "build/zip/Roms/$console/Imgs"; done
 find build/zip -name .DS_Store -delete
 (cd build/zip && zip -qrX ../ramp.zip .)
 ls -lh build/ramp.zip

@@ -9,11 +9,14 @@ $(grep "^$name " /recipe/versions.txt)
 EOF
 mkdir -p "/src/$name"
 cd "/src/$name"
-[ -d .git ] || { git init -q; git remote add origin "https://github.com/libretro/$name"; }
+from=libretro parts=
+# PPSSPP's own repository has the core too. Of its many parts, only these are needed.
+[ "$name" = ppsspp ] && from=hrydgard parts="--recursive ffmpeg ext"
+[ -d .git ] || { git init -q; git remote add origin "https://github.com/$from/$name"; }
 if [ "$(git rev-parse -q --verify HEAD || true)" != "$commit" ]; then
 	git fetch -q --depth 1 origin "$commit"
 	git checkout -qf "$commit"
-	git submodule update --init --depth 1 -q || true
+	git submodule update --init --depth 1 -q $parts || true
 fi
 
 strip=strip
@@ -75,6 +78,20 @@ elif [ "$name" = mgba ]; then
 	cmake -S . -B out -DLIBMGBA_ONLY=ON -DBUILD_LIBRETRO=ON -DSKIP_LIBRARY=ON -DCMAKE_BUILD_TYPE=Release $extra
 	cmake --build out -- -j5
 	$strip -o /out/cores/mgba_libretro.so out/mgba_libretro.so
+elif [ "$name" = ppsspp ]; then
+	# It asks for version 2 of OpenGL ES, and uses 3 only if it gets it anyway. Ask for 3.
+	git checkout -q libretro/LibretroGLContext.h
+	sed -i 's/HW_CONTEXT_OPENGLES2/HW_CONTEXT_OPENGLES3/' libretro/LibretroGLContext.h
+	cmake -S . -B out -DCMAKE_BUILD_TYPE=Release -DLIBRETRO=ON -DUSING_GLES2=ON -DUSING_EGL=OFF \
+		-DUSE_DISCORD=OFF -DUSE_MINIUPNPC=OFF
+	cmake --build out --target ppsspp_libretro -- -j5
+	strip -o /out/cores/ppsspp_libretro.so "$(find out -name ppsspp_libretro.so)"
+	# What it needs beside it: fonts, tables, and fixes for single games.
+	rm -rf /out/ppsspp
+	mkdir /out/ppsspp
+	for file in compat.ini flash0 knownfuncs.ini lang langregion.ini ppge_atlas.meta ppge_atlas.zim shaders vfpu; do
+		cp -R "assets/$file" /out/ppsspp/
+	done
 else
 	cd "$(dirname "$makefile")"
 	extra= platform=unix
@@ -93,7 +110,7 @@ fi
 # Their licences ask to be passed on with them.
 mkdir -p /out/licences
 cd "/src/$name"
-for file in COPYING Copying LICENSE LICENSE.txt license.txt LICENSE.md copyright src/license.txt; do
+for file in COPYING Copying LICENSE LICENSE.txt LICENSE.TXT license.txt LICENSE.md copyright src/license.txt; do
 	if [ -f "$file" ]; then cp "$file" "/out/licences/$name.txt"; break; fi
 done
 [ -f "/out/licences/$name.txt" ]

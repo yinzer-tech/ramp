@@ -78,6 +78,7 @@ fn core(folder: &str) -> Option<&'static str> {
         "NEOGEO" => "fbalpha2012_neogeo",
         "ARCADE" => "mame2003_plus",
         "N64" => "mupen64plus_next",
+        "PSP" => "ppsspp",
         _ => return None,
     })
 }
@@ -88,19 +89,19 @@ fn core_file(card: &Path, console: &Console) -> Option<PathBuf> {
     Some(card.join("Yinz").join(Miyoo::programs()).join(file)).filter(|path| path.is_file())
 }
 
-/// The consoles this handheld can play. Nintendo 64 is only for the Flip.
+/// The consoles this handheld can play. Nintendo 64 and PSP are only for the Flip.
 pub fn consoles(card: &Path) -> Vec<&'static Console> {
     CONSOLES.iter().filter(|console| core_file(card, console).is_some()).collect()
 }
 
-/// Settings that make Nintendo 64 games quick enough. Only to start with: any
-/// made since in RetroArch's menu stay.
-fn n64_settings(card: &Path) -> io::Result<()> {
-    let folder = card.join("Saves/Yinz/cores/Mupen64Plus-Next");
-    let file = folder.join("Mupen64Plus-Next.opt");
+/// Settings that make a core's games quick enough. Only to start with: any made
+/// since in RetroArch's menu stay.
+fn first_settings(card: &Path, core: &str, ours: &str) -> io::Result<()> {
+    let folder = card.join("Saves/Yinz/cores").join(core);
+    let file = folder.join(format!("{core}.opt"));
     if !file.exists() {
         fs::create_dir_all(&folder)?;
-        fs::copy(card.join("Yinz/n64.opt"), file)?;
+        fs::copy(card.join("Yinz").join(ours), file)?;
     }
     Ok(())
 }
@@ -117,8 +118,18 @@ pub fn play(card: &Path, file: &str) -> io::Result<Ended> {
         fs::create_dir_all(saves.join(name))?;
     }
     fs::create_dir_all(card.join("Bios"))?;
-    if game.console.folder == "N64" {
-        n64_settings(card)?;
+    let mut configs = format!("{0}/retroarch.cfg|{0}/{1}", yinz.display(), Miyoo::retroarch());
+    // How long leaving may take before RetroArch counts as stuck.
+    let mut patience = Duration::from_secs(5);
+    match game.console.folder {
+        "N64" => first_settings(card, "Mupen64Plus-Next", "n64.opt")?,
+        "PSP" => {
+            first_settings(card, "PPSSPP", "psp.opt")?;
+            configs += &format!("|{}/psp.cfg", yinz.display());
+            // The exact spot is all of a PSP's memory, and a card can be slow.
+            patience = Duration::from_secs(30);
+        }
+        _ => {}
     }
     // Changes made in RetroArch's menu are kept here. Ours come on top.
     let config = saves.join("Yinz/retroarch.cfg");
@@ -133,8 +144,8 @@ pub fn play(card: &Path, file: &str) -> io::Result<Ended> {
         .arg("--config")
         .arg(&config)
         .arg("--appendconfig")
-        // Both, one after the other.
-        .arg(format!("{0}/retroarch.cfg|{0}/{1}", yinz.display(), Miyoo::retroarch()))
+        // One after the other.
+        .arg(configs)
         .arg("-L")
         .arg(core)
         .arg(card.join("Roms").join(file))
@@ -152,7 +163,7 @@ pub fn play(card: &Path, file: &str) -> io::Result<Ended> {
         .stdout(log.try_clone()?)
         .stderr(log)
         .spawn()?;
-    let result = watch(card, file, &mut child);
+    let result = watch(card, file, &mut child, patience);
     if result.is_err() {
         let _ = child.kill();
     }
@@ -169,7 +180,7 @@ fn signal(child: &Child, signal: libc::c_int) {
 }
 
 /// Look after the buttons until the game ends.
-fn watch(card: &Path, file: &str, child: &mut Child) -> io::Result<Ended> {
+fn watch(card: &Path, file: &str, child: &mut Child, patience: Duration) -> io::Result<Ended> {
     let mut handheld = Handheld::open(true)?;
     let mut settings = Settings::load(card);
     let mut noted = false;
@@ -232,8 +243,8 @@ fn watch(card: &Path, file: &str, child: &mut Child) -> io::Result<Ended> {
         }
         // Quitting saves first. If RetroArch is stuck, ask harder, then insist.
         match leaving.as_ref().map(|(_, at)| at.elapsed()) {
-            Some(t) if t > Duration::from_secs(10) => child.kill()?,
-            Some(t) if t > Duration::from_secs(5) => {
+            Some(t) if t > patience + Duration::from_secs(5) => child.kill()?,
+            Some(t) if t > patience => {
                 signal(child, libc::SIGTERM);
             }
             _ => {}

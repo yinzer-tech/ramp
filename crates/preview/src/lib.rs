@@ -7,7 +7,7 @@ use ui::{
     Align, App, Button, Canvas, Color, Level, Network, Online, Pixmap, Sending, Standing, Status, THEMES, Update,
 };
 
-const GAMES: [(&str, &str, &[&str]); 13] = [
+const GAMES: [(&str, &str, &[&str]); 14] = [
     (
         "GB",
         "gb",
@@ -37,6 +37,7 @@ const GAMES: [(&str, &str, &[&str]); 13] = [
     ("NEOGEO", "zip", &["Steel City Brawl"]),
     ("ARCADE", "zip", &["Coke Oven Run"]),
     ("N64", "z64", &["Kennywood Racer"]),
+    ("PSP", "iso", &["Incline Runner"]),
 ];
 
 /// Fill `card` with empty games, drawn box art and two apps.

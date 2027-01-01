@@ -22,7 +22,7 @@ pub struct Console {
     extensions: &'static [&'static str],
 }
 
-pub const CONSOLES: [Console; 13] = [
+pub const CONSOLES: [Console; 14] = [
     Console { folder: "GB", name: "Game Boy", extensions: &["gb", "zip", "7z"] },
     Console { folder: "GBC", name: "GB Color", extensions: &["gbc", "gb", "zip", "7z"] },
     Console { folder: "GBA", name: "GB Advance", extensions: &["gba", "zip", "7z"] },
@@ -37,6 +37,7 @@ pub const CONSOLES: [Console; 13] = [
     Console { folder: "NEOGEO", name: "Neo Geo", extensions: &["zip", "7z"] },
     Console { folder: "ARCADE", name: "Arcade", extensions: &["zip"] },
     Console { folder: "N64", name: "Nintendo 64", extensions: &["z64", "n64", "v64", "zip", "7z"] },
+    Console { folder: "PSP", name: "PSP", extensions: &["iso", "cso", "chd", "pbp"] },
 ];
 
 impl Console {

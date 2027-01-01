@@ -9,8 +9,8 @@ card = zipfile.ZipFile(root / "build/ramp.zip")
 wrong = []
 CORES = {"gambatte", "mgba", "fceumm", "snes9x", "genesis_plus_gx", "pcsx_rearmed",
          "mednafen_ngp", "fbalpha2012_neogeo", "mame2003_plus"}
-# The Minis and the A30 are too slow for it.
-FLIP_ONLY = {"mupen64plus_next"}
+# The Minis and the A30 are too slow for these.
+FLIP_ONLY = {"mupen64plus_next", "ppsspp"}
 # Each folder's programs: 64 or 32 bits, and the number for that processor.
 KINDS = {"arm64": (2, 183), "arm32": (1, 40)}
 programs = {f"Yinz/{k}/{p}" for k in KINDS for p in ["yinz", "retroarch", *(f"cores/{c}_libretro.so" for c in CORES | (FLIP_ONLY if k == "arm64" else set()))]}
@@ -27,7 +27,8 @@ for info in card.infolist():
         found.add(name)
         if KINDS.get(name.split("/")[1]) != (data[4], data[18]):
             wrong.append(f"{name} is for another processor")
-    if re.search(r"\.(img|bin|squashfs|ubi|fw|dtb)$|flash|/\.DS_Store", name, re.I):
+    # What a PSP has in its own flash memory: here only fonts.
+    if not re.match(r"Yinz/psp/PPSSPP/flash0/(font/(\w+\.pgf)?)?$", name) and re.search(r"\.(img|bin|squashfs|ubi|fw|dtb)$|flash|/\.DS_Store", name, re.I):
         wrong.append(f"{name} looks like firmware")
     if data[:2] == b"#!" or name.endswith("/yinz"):
         if bad := re.search(rb"/dev/(mtd|mmcblk|nand)|flashcp|flash_erase|nandwrite|mkfs", data):
@@ -38,7 +39,7 @@ if found != programs:
     wrong.append(f"programs differ: {sorted(found ^ programs)}")
 names = set(card.namelist())
 licences = {f"Yinz/licences/{line.split()[0]}.txt" for line in (root / "retroarch/versions.txt").open() if line[0] != "#"}
-for need in {"miyoo355/app/MainUI", ".tmp_update/updater", "Yinz/start.sh", "Yinz/retroarch.cfg", "Yinz/flip.cfg", "Yinz/mini.cfg", "Yinz/n64.opt", DRIVER, "Yinz/licences/8188fu-LICENSE.txt", "Yinz/LICENSE"} | licences:
+for need in {"miyoo355/app/MainUI", ".tmp_update/updater", "Yinz/start.sh", "Yinz/retroarch.cfg", "Yinz/flip.cfg", "Yinz/mini.cfg", "Yinz/n64.opt", "Yinz/psp.opt", "Yinz/psp.cfg", "Yinz/psp/PPSSPP/compat.ini", DRIVER, "Yinz/licences/8188fu-LICENSE.txt", "Yinz/LICENSE"} | licences:
     if need not in names:
         wrong.append(f"{need} is missing")
 if "Yinz/licences/8188fu-LICENSE.txt" in names and b"END OF TERMS AND CONDITIONS" not in card.read("Yinz/licences/8188fu-LICENSE.txt"):

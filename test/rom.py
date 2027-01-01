@@ -80,6 +80,55 @@ def n64_rom():
     return bytes(rom)
 
 
+def psp_program():
+    """For the PSP: fills the screen with red, and then only waits. A program as
+    homebrew comes, in a .pbp file."""
+    import struct
+
+    base, calls = 0x08900000, 0x200
+    nids = (0x0E20F177, 0x289D82FE, 0x984C27E7)  # set the mode, show a picture, wait for the next
+    words = []
+    li = lambda r, n: words.extend([0x3C000000 | r << 16 | n >> 16, 0x34000000 | r << 21 | r << 16 | n & 0xFFFF])
+
+    def call(n, *values):
+        for r, value in enumerate(values, 4):
+            li(r, value)
+        words.extend([0x0C000000 | (base + calls + n * 8) >> 2, 0])
+
+    call(0, 0, 480, 272)
+    li(8, 0x44000000), li(9, 0x44000000 + 512 * 272 * 4), li(10, 0xFF0000FF)
+    words.extend([0xAD0A0000, 0x25080004, 0x1509FFFD, 0])  # store, step, until the end
+    call(1, 0x04000000, 512, 3, 0)
+    again = len(words)
+    call(2)
+    words.extend([0x10000000 | (again - len(words) - 1) & 0xFFFF, 0])
+
+    body = bytearray(0x400)
+    body[:4 * len(words)] = struct.pack(f"<{len(words)}I", *words)
+    for n in range(len(nids)):
+        struct.pack_into("<2I", body, calls + n * 8, 0x03E00008, 0)
+    struct.pack_into("<HH28s5I", body, 0x280, 0, 0x0101, b"TEST", 0, 0, 0, base + 0x300, base + 0x314)
+    struct.pack_into("<IHHBBHII", body, 0x300, base + 0x340, 0, 0x4001, 5, 0, len(nids), base + 0x320, base + calls)
+    struct.pack_into("<3I", body, 0x320, *nids)
+    body[0x340:0x34A] = b"sceDisplay"
+    head = b"\x7fELF\1\1\1".ljust(16, b"\0")
+    head += struct.pack("<HHIIIIIHHHHHH", 2, 8, 1, base, 52, 0, 0x10A23001, 52, 32, 1, 40, 0, 0)
+    head += struct.pack("<8I", 1, 0x80, base, 0x80 + 0x280, len(body), len(body), 7, 16)
+    elf = head.ljust(0x80, b"\0") + bytes(body)
+
+    about = {"CATEGORY": "MG", "DISC_ID": "TEST00001", "TITLE": "Test"}
+    keys = b"".join(k.encode() + b"\0" for k in about)
+    keys = keys.ljust(len(keys) + 3 & ~3, b"\0")
+    entries, values, key = b"", b"", 0
+    for name, value in about.items():
+        entries += struct.pack("<HHIII", key, 0x0204, len(value) + 1, 16, len(values))
+        values, key = values + value.encode().ljust(16, b"\0"), key + len(name) + 1
+    start = 20 + len(entries)
+    sfo = struct.pack("<4s4I", b"\0PSF", 0x101, start, start + len(keys), len(about)) + entries + keys + values
+    at = 40 + len(sfo)
+    return struct.pack("<4s9I", b"\0PBP", 0x10000, 40, *[at] * 6, at + len(elf)) + sfo + elf
+
+
 def add_new_consoles(card):
     """One game for each console whose emulator came later. The zips are empty, as
     those games can't be made up: their emulators should load and say so."""

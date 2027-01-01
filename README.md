@@ -38,6 +38,7 @@ real one yet, and neither are Neo Geo and Nintendo 64 games.
 | Neo Geo | `NEOGEO` | zip, 7z |
 | Arcade | `ARCADE` | zip |
 | Nintendo 64, on the Flip and Flip V2 only | `N64` | z64, n64, v64, zip, 7z |
+| PSP, on the Flip and Flip V2 only | `PSP` | iso, cso, chd, pbp |
 
 Yinz comes with no games or BIOS files.
 
@@ -49,6 +50,11 @@ Yinz comes with no games or BIOS files.
 - **Nintendo 64** is too much for the Minis and the A30, so it isn't shown there. L2 is the Z button, the
   right stick the C buttons. It starts with settings for speed; change them in RetroArch's own
   menu, under Core Options.
+- **PSP** is for the Flip only too, and needs no BIOS. Lighter games should run well; the heaviest
+  probably won't reach full speed. The picture is wide, so there are black bars above and below. It
+  skips a picture now and then when a game is slow: that is under Core Options as well. Games are
+  large, so copy them to the card on a computer rather than with Send Games. What they save is in
+  `Saves/Games/PSP`.
 - Keep the short names of Neo Geo and arcade files, such as `mslug.zip`: the emulators go by them.
   The menu shows the real titles.
 
@@ -94,7 +100,7 @@ name, or that hide their name are not supported.
 
 For all but the Mini, which has no Wi-Fi. Settings, then Check for Updates, looks for a newer
 [release](https://github.com/yinzer-tech/ramp/releases), shows what changed, and asks before it
-downloads. Yinz never looks by itself. It needs about 350 MB free on the card, and a battery
+downloads. Yinz never looks by itself. It needs about 400 MB free on the card, and a battery
 above 20% or the charger.
 
 Only the `Yinz` folder and the two files that start it are replaced. Games, saves, settings, BIOS
@@ -132,7 +138,7 @@ colours (`palettes.json`), the fonts, and the titles of Neo Geo and arcade games
 ## On the card
 
     Roms/GB/Game.gb             games, one folder per console:
-                                GB GBC GBA FC SFC MD MS GG PS NGP NEOGEO ARCADE
+                                GB GBC GBA FC SFC MD MS GG PS NGP NEOGEO ARCADE N64 PSP
     Roms/GB/Imgs/Game.png       box art, .png or .jpg
     Apps/Name/launch.sh         an app; app.json beside it can hold "name" and "description"
     Bios/                       system files some consoles need
@@ -148,8 +154,11 @@ RetroArch or builds it, so it is under the
 [GPL, version 3](https://www.gnu.org/licenses/gpl-3.0.html) or later, like RetroArch.
 
 - **RetroArch** and its cores (Gambatte, mGBA, FCEUmm, Snes9x, Genesis Plus GX, PCSX
-  ReARMed, Beetle NGP, Final Burn Alpha 2012 for Neo Geo, MAME 2003-Plus, Mupen64Plus-Next) are built from github.com/libretro, at the versions in
-  [versions.txt](retroarch/versions.txt). They are unchanged, except that RetroArch for the
+  ReARMed, Beetle NGP, Final Burn Alpha 2012 for Neo Geo, MAME 2003-Plus, Mupen64Plus-Next) are built from github.com/libretro, and
+  PPSSPP, for PSP, from [github.com/hrydgard/ppsspp](https://github.com/hrydgard/ppsspp), at the versions in
+  [versions.txt](retroarch/versions.txt). They are unchanged, except that PPSSPP
+  asks for OpenGL ES 3 instead of 2, RetroArch for the Flip asks for the version a core wants,
+  and RetroArch for the
   Minis and the A30 has our own drivers for their screen, sound and buttons, in `retroarch/mini`. Each keeps its own licence, in `Yinz/licences`
   on the card.
 - **Inter**, Copyright 2020 The Inter Project Authors, SIL Open Font License 1.1.
