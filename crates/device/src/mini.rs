@@ -3,7 +3,7 @@
 
 use std::fs::{self, File, OpenOptions};
 use std::os::fd::AsRawFd;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::thread;
 use std::time::{Duration, Instant};
@@ -20,6 +20,8 @@ pub struct Mini {
 
 /// Its program for that chip, only there if the chip is.
 const POWER_CHIP: &str = "/customer/app/axp_test";
+/// The Wi-Fi chip's driver, as the kernel calls it.
+const WIFI_DRIVER: &str = "8188fu";
 const PWM: &str = "/sys/class/pwm/pwmchip0";
 /// Brightness 1 to 10. Stock's range ends at 100, though the period is longer.
 const BACKLIGHT: [u8; 10] = [4, 6, 9, 12, 17, 25, 35, 50, 70, 100];
@@ -94,6 +96,37 @@ impl Mini {
         }
     }
 
+    /// The same models have both chips.
+    pub fn has_wifi(&self) -> bool {
+        self.power_chip
+    }
+
+    /// The power chip feeds the Wi-Fi chip, which then appears as if plugged in.
+    pub fn wifi_power(on: bool) {
+        if on {
+            load_wifi_driver();
+        } else {
+            let _ = Command::new("ifconfig").args(["wlan0", "down"]).stderr(Stdio::null()).status();
+        }
+        let switch = if on { "wifion" } else { "wifioff" };
+        let result = Command::new(POWER_CHIP)
+            .arg(switch)
+            .env("LD_LIBRARY_PATH", Self::LIBRARIES)
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .status();
+        if let Err(e) = result {
+            eprintln!("Can't run {POWER_CHIP} {switch}: {e}");
+        }
+    }
+
+    pub fn wpa_supplicant() -> Command {
+        let stock = "/customer/app/wpa_supplicant";
+        let mut command = Command::new(if Path::new(stock).exists() { stock } else { "wpa_supplicant" });
+        command.env("LD_LIBRARY_PATH", Self::LIBRARIES);
+        command
+    }
+
     /// All the speed there is for a game; as needed otherwise.
     pub fn fast(on: bool) {
         write(GOVERNOR, if on { "performance" } else { "ondemand" });
@@ -153,6 +186,30 @@ impl Mini {
     pub fn off_command(&self) -> &'static str {
         if self.power_chip { "poweroff" } else { "reboot" }
     }
+}
+
+/// Stock normally has it loaded. If not, load the handheld's own copy.
+fn load_wifi_driver() {
+    if fs::read_to_string("/proc/modules").is_ok_and(|m| m.lines().any(|l| l.starts_with(WIFI_DRIVER))) {
+        return;
+    }
+    let name = format!("{WIFI_DRIVER}.ko");
+    let Some(file) = ["/config", "/customer", "/lib/modules"].iter().find_map(|f| find(Path::new(f), &name)) else {
+        return eprintln!("Wi-Fi: its driver isn't loaded, and there is no {name} on this handheld");
+    };
+    println!("Wi-Fi: loading {}", file.display());
+    if let Err(e) = Command::new("insmod").arg(&file).status() {
+        eprintln!("Can't run insmod: {e}");
+    }
+}
+
+/// A file by its name, anywhere in a folder. Links are not followed.
+fn find(folder: &Path, name: &str) -> Option<PathBuf> {
+    fs::read_dir(folder).ok()?.flatten().find_map(|entry| match entry.file_type() {
+        Ok(kind) if kind.is_dir() => find(&entry.path(), name),
+        Ok(kind) if kind.is_file() && entry.file_name() == name => Some(entry.path()),
+        _ => None,
+    })
 }
 
 /// Steps that sound even: from almost nothing to as loud as is clean.
@@ -292,6 +349,16 @@ mod tests {
     #[test]
     fn battery_percent() {
         assert_eq!([400, 480, 511, 512, 527, 528, 577, 600].map(percent), [0, 4, 20, 20, 51, 50, 99, 100]);
+    }
+
+    #[test]
+    fn finds_a_driver() {
+        let folder = std::env::temp_dir().join(format!("yinz-find-{}", std::process::id()));
+        fs::create_dir_all(folder.join("a/b")).unwrap();
+        fs::write(folder.join("a/b/x.ko"), "").unwrap();
+        assert_eq!(find(&folder, "x.ko"), Some(folder.join("a/b/x.ko")));
+        assert_eq!(find(&folder, "y.ko"), None);
+        fs::remove_dir_all(folder).unwrap();
     }
 
     #[test]

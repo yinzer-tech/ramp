@@ -19,6 +19,15 @@
 #define HEIGHT 480
 #define SCREEN 0x20000000u
 
+/* The real gfx and ao need functions from common without saying so: they only
+ * load after it. */
+#ifdef LIB_common
+void CamOsUsSleep(uint32_t us) { usleep(us); }
+#elif defined(LIB_gfx) || defined(LIB_ao)
+extern void CamOsUsSleep(uint32_t us);
+void (*const needed)(uint32_t) = CamOsUsSleep;
+#endif
+
 static unsigned shown;
 
 int ioctl(int fd, unsigned long request, ...) {

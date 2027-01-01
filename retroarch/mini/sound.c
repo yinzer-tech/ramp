@@ -66,6 +66,9 @@ static bool find_all(mini_audio_t *a)
 {
    bool all = true;
    void *ao;
+   /* ao needs functions from both of these, without saying so itself. */
+   if (!dlopen("/config/lib/libmi_common.so", RTLD_NOW | RTLD_GLOBAL))
+      dlopen("libmi_common.so", RTLD_NOW | RTLD_GLOBAL);
    if (!dlopen("/config/lib/libmi_sys.so", RTLD_NOW | RTLD_GLOBAL))
       dlopen("libmi_sys.so", RTLD_NOW | RTLD_GLOBAL);
    if (!(ao = dlopen("/config/lib/libmi_ao.so", RTLD_NOW)) && !(ao = dlopen("libmi_ao.so", RTLD_NOW)))

@@ -116,7 +116,8 @@ static void *library(const char *name)
 static bool engine_open(engine_t *e)
 {
    bool all  = true;
-   void *sys = library("libmi_sys.so");
+   /* gfx needs functions from common, without saying so itself. */
+   void *sys = library("libmi_common.so") ? library("libmi_sys.so") : NULL;
    void *gfx = sys ? library("libmi_gfx.so") : NULL;
    if (!gfx)
       return false;

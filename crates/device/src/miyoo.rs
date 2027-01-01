@@ -3,6 +3,7 @@
 
 use std::io;
 use std::path::Path;
+use std::process::Command;
 use std::sync::OnceLock;
 
 use crate::framebuffer::Framebuffer;
@@ -60,9 +61,23 @@ impl Miyoo {
         }
     }
 
-    /// The Mini Plus and Mini Flip have it too, but we can't use it yet.
     pub fn has_wifi() -> bool {
-        mini().is_none()
+        mini().is_none_or(Mini::has_wifi)
+    }
+
+    pub(crate) fn wifi_power(on: bool) {
+        if mini().is_some() { Mini::wifi_power(on) } else { Flip::wifi_power(on) }
+    }
+
+    pub(crate) fn unblock_wifi() {
+        if mini().is_none() {
+            Flip::unblock_wifi();
+        }
+    }
+
+    /// The handheld's own.
+    pub(crate) fn wpa_supplicant() -> Command {
+        if mini().is_some() { Mini::wpa_supplicant() } else { Command::new("wpa_supplicant") }
     }
 
     /// 1 to 10.

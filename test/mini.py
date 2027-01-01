@@ -2,7 +2,7 @@
 program, RetroArch and our drivers for it. The Mini's own libraries, its screen
 and its buttons are stand-ins (mini-chip.c and two ordinary files)."""
 
-import glob, os, shutil, struct, subprocess, sys, time
+import fcntl, glob, os, shutil, socket, struct, subprocess, sys, time
 
 from rom import rom
 
@@ -74,9 +74,9 @@ def start(*args):
 os.makedirs("/customer/app")
 shutil.copytree("/usr/arm-linux-gnueabihf/lib", "/config/lib", symlinks=True)
 os.symlink("/config/lib/ld-linux-armhf.so.3", "/lib/ld-linux-armhf.so.3")
-for name in ("sys", "gfx", "ao"):
-    subprocess.run(["arm-linux-gnueabihf-gcc", "-shared", "-fPIC", "-O2", "-w", "-o", f"/config/lib/libmi_{name}.so",
-                    "/test/mini-chip.c", "-ldl"], check=True)
+for name in ("common", "sys", "gfx", "ao"):
+    subprocess.run(["arm-linux-gnueabihf-gcc", "-shared", "-fPIC", "-O2", "-w", f"-DLIB_{name}", "-o",
+                    f"/config/lib/libmi_{name}.so", "/test/mini-chip.c", "-ldl"], check=True)
 os.makedirs("/dev/input", exist_ok=True)
 open("/dev/fb0", "wb").write(bytes(SIZE * 3))
 open(BUTTONS, "w").close()
@@ -155,4 +155,27 @@ wait_for("switching off", lambda: read("/tmp/off") == "reboot\n", 25)
 if read(CARD + "/Saves/Yinz/playing") != "GB/Test.gb":
     fail("switching off should note the game")
 os.killpg(game.pid, 9)
-print("ok: starting, buttons, picture, sound, volume, nap, emulator menu, saving, switching off")
+
+# The same, but a Mini Plus: its own programs for the Wi-Fi chip are used. What
+# follows after that is the same as on the Flip, see test/wifi.
+for name in ("axp_test", "wpa_supplicant"):
+    open("/customer/app/" + name, "w").write(
+        f'#!/bin/sh\necho "{name} $1 $LD_LIBRARY_PATH" >> /tmp/wifi\n[ "$1" = wifion ] || [ "$1" = wifioff ] || exec sleep 60\n')
+    os.chmod("/customer/app/" + name, 0o755)
+os.makedirs("/config/wifi")
+open("/config/wifi/8188fu.ko", "w").close()
+open("/usr/local/sbin/insmod", "w").write(
+    "#!/bin/sh\necho insmod $1 >> /tmp/wifi\n")
+open("/usr/local/sbin/ifconfig", "w").write("#!/bin/sh\n")
+for name in ("insmod", "ifconfig"):
+    os.chmod("/usr/local/sbin/" + name, 0o755)
+# A network bridge with that name stands in for the radio.
+fcntl.ioctl(socket.socket(), 0x89A0, b"wlan0\0")
+keeper = start("wifi", CARD)
+used = [line.split(" ")[:2] for line in read("/tmp/wifi").splitlines()]
+os.killpg(keeper.pid, 9)
+if used != [["insmod", "/config/wifi/8188fu.ko"], ["axp_test", "wifion"], ["wpa_supplicant", "-Dnl80211,wext"]]:
+    fail(f"Wi-Fi was started with {used}")
+if read("/tmp/wifi").count("/config/lib:/customer/lib:/lib") != 2:
+    fail("the handheld's programs need its libraries")
+print("ok: starting, buttons, picture, sound, volume, nap, emulator menu, saving, switching off, Wi-Fi")

@@ -7,4 +7,4 @@ cd "$(dirname "$0")/.."
 tests=$(cargo test -q --no-run --lib -p device --target armv7-unknown-linux-musleabihf --message-format=json |
 	sed -n 's/.*"executable":"\([^"]*\)".*/\1/p')
 docker run --rm -v "$tests:/tests:ro" ramp-build-arm32 /tests --quiet
-docker run --rm ${1:+-v "$1:/pictures"} -v "$PWD/build/zip:/zip:ro" -v "$PWD/test:/test:ro" ramp-build-arm32 python3 /test/mini.py
+docker run --rm --cap-add NET_ADMIN ${1:+-v "$1:/pictures"} -v "$PWD/build/zip:/zip:ro" -v "$PWD/test:/test:ro" ramp-build-arm32 python3 /test/mini.py

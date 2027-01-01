@@ -6,9 +6,9 @@ the handheld is back to stock. On screen it is called **Yinz**.
 
 For the Flip and Flip V2, Mini, Mini Plus, Mini Flip and A30.
 
-**Being tested.** The menu, games, sleep and Wi-Fi work on a Flip V2. The Mini, Mini Plus and
-Mini Flip are new and not tried on a real one yet, and have no Wi-Fi in Yinz so far. The A30
-doesn't start it yet.
+**Being tested.** The menu, games, sleep and Wi-Fi work on a Flip V2. The menu and games start
+on a Mini Plus; its sound and Wi-Fi are new. The Mini and Mini Flip are not tried on a real one
+yet. The A30 doesn't start it yet.
 
 ## Put it on a card
 
@@ -40,14 +40,16 @@ draining slowly. Switch off if you won't be back soon.
 
 Switched off during a game, or out of battery? The next start goes straight back to it.
 
-## Wi-Fi and sending games (Flip only)
+## Wi-Fi and sending games
+
+For all but the Mini, which has no Wi-Fi.
 
 Turn Wi-Fi on and pick a network in Settings. It sets the clock, and lets you copy games
 without taking the card out: open Apps, then Send Games, and follow the screen on a computer
 or phone on the same Wi-Fi. It only ever adds games, box art and BIOS files, and only while
 that screen is open.
 
-Turn Wi-Fi off when you don't need it: that saves about a fifth of the battery.
+Turn Wi-Fi off when you don't need it: that saves about a fifth of the battery on a Flip.
 
 Passwords are kept readable in `Saves/Yinz/wifi.conf` on the card, because Ramp doesn't write
 to the handheld itself. Anyone holding the card can read them. Networks that need WPA3, a user
