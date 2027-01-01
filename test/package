@@ -2,7 +2,7 @@
 """What may be in build/ramp.zip: our programs, RetroArch, and nothing that
 belongs to Miyoo or could change a handheld's own storage."""
 
-import pathlib, re, sys, zipfile
+import hashlib, pathlib, re, sys, zipfile
 
 root = pathlib.Path(__file__).resolve().parent.parent
 card = zipfile.ZipFile(root / "build/ramp.zip")
@@ -11,10 +11,16 @@ CORES = {"gambatte", "mgba", "fceumm", "snes9x", "genesis_plus_gx", "pcsx_rearme
 # Each folder's programs: 64 or 32 bits, and the number for that processor.
 KINDS = {"arm64": (2, 183), "arm32": (1, 40)}
 programs = {f"Yinz/{k}/{p}" for k in KINDS for p in ["yinz", "retroarch", *(f"cores/{c}_libretro.so" for c in CORES)]}
+# The Minis' Wi-Fi driver is the one program we didn't build: only ever this one.
+DRIVER = "Yinz/mini/8188fu.ko"
+DRIVER_IS = "f8561a61db97c375a92e4f86d6fa665734c919e59311e2a9955a890d93eae628"
 found = set()
 for info in card.infolist():
     name, data = info.filename, card.read(info)
-    if data[:4] == b"\x7fELF":
+    if name == DRIVER:
+        if hashlib.sha256(data).hexdigest() != DRIVER_IS or b"vermagic=4.9.84 " not in data:
+            wrong.append(f"{name} is not the one that was checked")
+    elif data[:4] == b"\x7fELF":
         found.add(name)
         if KINDS.get(name.split("/")[1]) != (data[4], data[18]):
             wrong.append(f"{name} is for another processor")
@@ -29,7 +35,7 @@ if found != programs:
     wrong.append(f"programs differ: {sorted(found ^ programs)}")
 names = set(card.namelist())
 licences = {f"Yinz/licences/{line.split()[0]}.txt" for line in (root / "retroarch/versions.txt").open() if line[0] != "#"}
-for need in {"miyoo355/app/MainUI", ".tmp_update/updater", "Yinz/start.sh", "Yinz/retroarch.cfg", "Yinz/flip.cfg", "Yinz/mini.cfg", "Yinz/LICENSE"} | licences:
+for need in {"miyoo355/app/MainUI", ".tmp_update/updater", "Yinz/start.sh", "Yinz/retroarch.cfg", "Yinz/flip.cfg", "Yinz/mini.cfg", DRIVER, "Yinz/LICENSE"} | licences:
     if need not in names:
         wrong.append(f"{need} is missing")
 print("\n".join("FAILED: " + w for w in wrong) or "ok: package contents")

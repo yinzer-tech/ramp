@@ -102,6 +102,9 @@ Free to use and change, never to sell. The code is under the
 - **Inter**, Copyright 2020 The Inter Project Authors, SIL Open Font License 1.1.
 - **Droid Sans Fallback**, Copyright Google Corporation, Apache License 2.0. It covers
   Japanese and Chinese, but not Korean.
+- **The Wi-Fi driver** for the Mini Plus and Mini Flip, `card/Yinz/mini/8188fu.ko`, is Realtek's
+  for the RTL8188FU, version 5.7.4.2, under the GPL. It is the ready-made copy from Allium, not
+  built here. Before Ramp is offered to others, its source must be offered too.
 - [Allium](https://github.com/goweiwen/Allium) (MIT) showed how the Minis' battery, volume and
   backlight work.
 - [Onion](https://github.com/OnionUI/Onion) inspired the layout. Ramp contains none of its

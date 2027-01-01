@@ -162,8 +162,6 @@ for name in ("axp_test", "wpa_supplicant"):
     open("/customer/app/" + name, "w").write(
         f'#!/bin/sh\necho "{name} $1 $LD_LIBRARY_PATH" >> /tmp/wifi\n[ "$1" = wifion ] || [ "$1" = wifioff ] || exec sleep 60\n')
     os.chmod("/customer/app/" + name, 0o755)
-os.makedirs("/config/wifi")
-open("/config/wifi/8188fu.ko", "w").close()
 open("/usr/local/sbin/insmod", "w").write(
     "#!/bin/sh\necho insmod $1 >> /tmp/wifi\n")
 open("/usr/local/sbin/ifconfig", "w").write("#!/bin/sh\n")
@@ -174,7 +172,7 @@ fcntl.ioctl(socket.socket(), 0x89A0, b"wlan0\0")
 keeper = start("wifi", CARD)
 used = [line.split(" ")[:2] for line in read("/tmp/wifi").splitlines()]
 os.killpg(keeper.pid, 9)
-if used != [["insmod", "/config/wifi/8188fu.ko"], ["axp_test", "wifion"], ["wpa_supplicant", "-Dnl80211,wext"]]:
+if used != [["insmod", CARD + "/Yinz/mini/8188fu.ko"], ["axp_test", "wifion"], ["wpa_supplicant", "-Dnl80211,wext"]]:
     fail(f"Wi-Fi was started with {used}")
 if read("/tmp/wifi").count("/config/lib:/customer/lib:/lib") != 2:
     fail("the handheld's programs need its libraries")

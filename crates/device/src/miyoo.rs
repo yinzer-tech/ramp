@@ -65,8 +65,12 @@ impl Miyoo {
         mini().is_none_or(Mini::has_wifi)
     }
 
-    pub(crate) fn wifi_power(on: bool) {
-        if mini().is_some() { Mini::wifi_power(on) } else { Flip::wifi_power(on) }
+    pub(crate) fn wifi_on(card: &Path) {
+        if mini().is_some() { Mini::wifi_on(card) } else { Flip::wifi_power(true) }
+    }
+
+    pub(crate) fn wifi_off() {
+        if mini().is_some() { Mini::wifi_off() } else { Flip::wifi_power(false) }
     }
 
     pub(crate) fn unblock_wifi() {

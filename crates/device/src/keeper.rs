@@ -52,7 +52,7 @@ pub fn start(card: &Path) {
 /// Turn Wi-Fi off, and cut the power of its chip: that saves a fifth of the battery.
 pub fn stop() {
     stop_programs();
-    Miyoo::wifi_power(false);
+    Miyoo::wifi_off();
 }
 
 fn stop_programs() {
@@ -82,7 +82,7 @@ pub fn run(card: &Path) -> io::Result<()> {
     for name in ["wpa_supplicant", "dhcpcd", "udhcpc"] {
         let _ = Command::new("killall").args(["-q", name]).stderr(Stdio::null()).status();
     }
-    Miyoo::wifi_power(true);
+    Miyoo::wifi_on(card);
     let start = Instant::now();
     while !Path::new("/sys/class/net").join(INTERFACE).exists() {
         if start.elapsed() > Duration::from_secs(15) {
