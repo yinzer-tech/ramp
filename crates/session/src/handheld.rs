@@ -14,6 +14,7 @@ pub enum Event {
 
 pub struct Handheld {
     input: Input,
+    game: bool,
     controls: Controls,
     start: Instant,
     headphones: bool,
@@ -22,10 +23,12 @@ pub struct Handheld {
 }
 
 impl Handheld {
-    pub fn open() -> io::Result<Self> {
+    /// For use during a game, or else for the menu.
+    pub fn open(game: bool) -> io::Result<Self> {
         Ok(Self {
-            input: Input::open()?,
-            controls: Controls::default(),
+            input: Input::open(game)?,
+            game,
+            controls: Controls::new(Miyoo::has_volume_keys()),
             start: Instant::now(),
             headphones: Miyoo::headphones(),
             settled_at: None,
@@ -48,7 +51,7 @@ impl Handheld {
             Err(e) => {
                 // The gamepad is a program's, and that can be restarted.
                 eprintln!("The buttons went away: {e}");
-                self.input = Input::open()?;
+                self.input = Input::open(self.game)?;
                 Vec::new()
             }
         };

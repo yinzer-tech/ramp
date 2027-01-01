@@ -114,6 +114,7 @@ pub fn play(card: &Path, file: &str) -> io::Result<Ended> {
         .env("XDG_CONFIG_HOME", "/tmp/yinz")
         .env("LD_LIBRARY_PATH", Miyoo::libraries())
         .env("SDL_VIDEODRIVER", "KMSDRM")
+        .envs(Miyoo::stick().map(|port| ("YINZ_STICK", port)))
         // Some cartridges have a clock.
         .env("TZ", Settings::load(card).tz())
         .current_dir(card)
@@ -139,7 +140,7 @@ fn signal(child: &Child, signal: libc::c_int) {
 
 /// Look after the buttons until the game ends.
 fn watch(card: &Path, file: &str, child: &mut Child) -> io::Result<Ended> {
-    let mut handheld = Handheld::open()?;
+    let mut handheld = Handheld::open(true)?;
     let mut settings = Settings::load(card);
     let mut noted = false;
     // What was changed last, and when. Shown and kept once the keys rest.
@@ -177,11 +178,14 @@ fn watch(card: &Path, file: &str, child: &mut Child) -> io::Result<Ended> {
                     if Miyoo::only_naps() {
                         signal(child, libc::SIGSTOP);
                     }
-                    power::sleep(card, &settings);
+                    let awake = power::sleep(card, &settings);
                     if Miyoo::only_naps() {
                         signal(child, libc::SIGCONT);
                     }
                     handheld.woke();
+                    if !awake {
+                        leave(Ended::SwitchOff);
+                    }
                 }
                 Event::Headphones => Miyoo::set_volume(settings.volume),
             }

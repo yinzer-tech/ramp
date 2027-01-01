@@ -1,6 +1,6 @@
 #!/bin/sh
 # Pack build/ramp.zip: unzip it onto a FAT32 card. Run retroarch/build.sh first,
-# for arm64 (the Flip) and arm32 (the Minis).
+# for arm64 (the Flip) and arm32 (the Minis and the A30).
 set -eu
 cd "$(dirname "$0")"
 rm -rf build/zip build/ramp.zip

@@ -44,7 +44,7 @@ pub fn run(card: &Path, switcher: bool) -> Result<(), Box<dyn Error>> {
     screen.show(canvas.pixmap.data())?;
 
     // After the first picture, because the gamepad may take a moment to appear.
-    let mut handheld = Handheld::open()?;
+    let mut handheld = Handheld::open(false)?;
     let mut network = Network::new(card);
     let mut wifi = app.settings().wifi;
     let mut online_at = 0;
@@ -102,7 +102,9 @@ pub fn run(card: &Path, switcher: bool) -> Result<(), Box<dyn Error>> {
         }
         if sleep_later && !network.busy() {
             sleep_later = false;
-            power::sleep(card, app.settings());
+            if !power::sleep(card, app.settings()) {
+                power::off();
+            }
             handheld.woke();
             changed = true;
         }

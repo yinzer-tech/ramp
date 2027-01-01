@@ -1,4 +1,5 @@
-/* Stands in for a Miyoo Mini's own libraries and screen driver in test/mini.
+/* Stands in for a Miyoo Mini's own libraries and screen driver in test/mini, and
+ * with SIDEWAYS for an A30's in test/a30.
  * It draws into an ordinary file at /dev/fb0 and lets sound pass at the speed
  * it would be played. */
 #define _GNU_SOURCE
@@ -15,8 +16,13 @@
 #include <time.h>
 #include <unistd.h>
 
+#ifdef SIDEWAYS
+#define WIDTH 480
+#define HEIGHT 640
+#else
 #define WIDTH 640
 #define HEIGHT 480
+#endif
 #define SCREEN 0x20000000u
 
 /* The real gfx and ao need functions from common without saying so: they only
@@ -61,6 +67,14 @@ int ioctl(int fd, unsigned long request, ...) {
 		return 0;
 	}
 	case FBIOPUT_VSCREENINFO:
+		return 0;
+	}
+	/* Which keys a device has. Only the A30's fourth has an A. */
+	if ((request >> 8 & 0xFF) == 'E' && (request & 0xFF) == 0x21) {
+		char link[32], path[32] = "";
+		snprintf(link, sizeof link, "/proc/self/fd/%d", fd);
+		readlink(link, path, sizeof path - 1);
+		if (!strcmp(path, "/dev/input/event3")) ((uint8_t *)value)[57 / 8] |= 1 << 57 % 8;
 		return 0;
 	}
 	if (!real) real = dlsym(RTLD_NEXT, "ioctl");
@@ -144,3 +158,26 @@ int MI_AO_SetVolume(int d, int db) {
 	return 0;
 }
 int MI_AO_SetMute(int d, uint8_t on) { return 0; }
+
+/* ALSA, as far as we use it. */
+int snd_pcm_open(void **pcm, const char *name, int stream, int mode) { *pcm = &ends; return strcmp(name, "default") || stream; }
+int snd_pcm_set_params(void *pcm, int format, int access, unsigned channels, unsigned rate, int resample, unsigned us) {
+	return format == 2 && access == 3 && channels == 2 && rate == 48000 ? 0 : -22;
+}
+int snd_pcm_get_params(void *pcm, unsigned long *buffer, unsigned long *period) { *buffer = 3072; *period = 768; return 0; }
+long snd_pcm_avail_update(void *pcm) {
+	double left = ends - now();
+	return left > 0 ? 3072 - left * 48000 : 3072;
+}
+long snd_pcm_writei(void *pcm, const void *data, unsigned long frames) {
+	static int sent;
+	/* As after sleeping, once. */
+	if (++sent == 50) return -32;
+	while (snd_pcm_avail_update(pcm) < (long)frames) usleep(1000);
+	MI_AO_SendFrame(0, 0, (uint32_t[22]){[21] = frames * 4}, 0);
+	return frames;
+}
+int snd_pcm_recover(void *pcm, int error, int silent) { fclose(fopen("/tmp/recovered", "w")); return 0; }
+int snd_pcm_drop(void *pcm) { return 0; }
+int snd_pcm_prepare(void *pcm) { return 0; }
+int snd_pcm_close(void *pcm) { return 0; }

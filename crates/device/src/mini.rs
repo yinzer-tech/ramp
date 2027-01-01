@@ -2,14 +2,15 @@
 //! Everything here is best effort: a menu without a battery level beats no menu.
 
 use std::fs::{self, File, OpenOptions};
-use std::os::fd::AsRawFd;
+use std::os::fd::{AsRawFd, RawFd};
 use std::path::Path;
 use std::process::{Command, Stdio};
 use std::thread;
 use std::time::{Duration, Instant};
 
+use crate::framebuffer::Framebuffer;
 use crate::keys::Key;
-use crate::write;
+use crate::{Slept, write};
 
 pub struct Mini {
     /// The Plus and Flip have a power chip, which knows the battery well.
@@ -28,8 +29,13 @@ const SOUND: &str = "/proc/mi_modules/mi_ao/mi_ao0";
 /// Our sound driver for RetroArch reads this when a game starts.
 const VOLUME: &str = "/tmp/yinz/volume";
 const GOVERNOR: &str = "/sys/devices/system/cpu/cpu0/cpufreq/scaling_governor";
+pub const BUTTONS: &str = "/dev/input/event0";
 /// 1 while something charges the Mini, which has no power chip to ask.
 const CHARGER: &str = "/sys/class/gpio/gpio59/value";
+/// The Mini Flip's headphones go in the USB socket: 0 while some are there.
+const USB_SOUND: u8 = 45;
+/// Where the Mini Flip's sound goes: 1 is the speaker, 0 the USB socket.
+const SPEAKER: u8 = 44;
 const LID: &str = "/sys/devices/soc0/soc/soc:hall-mh248/hallvalue";
 
 impl Mini {
@@ -70,6 +76,38 @@ impl Mini {
             write("/sys/class/gpio/export", "59");
             write("/sys/class/gpio/gpio59/direction", "in");
         }
+        if self.usb_sound() {
+            for (pin, direction) in [(USB_SOUND, "in"), (SPEAKER, "out")] {
+                if !Path::new(&gpio(pin, "value")).exists() {
+                    write("/sys/class/gpio/export", &pin.to_string());
+                }
+                if fs::read_to_string(gpio(pin, "direction")).is_ok_and(|d| d.trim() != direction) {
+                    write(&gpio(pin, "direction"), direction);
+                }
+            }
+        }
+        // The size stays after closing it. A game may come before the menu, and
+        // RetroArch takes the screen as it finds it.
+        if self.wide
+            && let Err(e) = Framebuffer::open(Path::new("/dev/fb0"), true)
+        {
+            eprintln!("Can't set the size of the screen: {e}");
+        }
+    }
+
+    /// Only the Mini Flip: the others have a socket for headphones, and the sound
+    /// moves there by itself.
+    fn usb_sound(&self) -> bool {
+        self.power_chip && self.wide
+    }
+
+    pub fn headphones(&self) -> bool {
+        self.usb_sound() && fs::read_to_string(gpio(USB_SOUND, "value")).is_ok_and(|v| v.trim() == "0")
+    }
+
+    /// The Mini has none that can be read. Menu with the d-pad does it there.
+    pub fn has_volume_keys(&self) -> bool {
+        self.power_chip
     }
 
     pub fn set_brightness(level: u8) {
@@ -77,8 +115,11 @@ impl Mini {
         write(&format!("{PWM}/pwm0/duty_cycle"), &duty.to_string());
     }
 
-    /// 0 to 20. The chip moves the sound to headphones by itself.
-    pub fn set_volume(level: u8) {
+    /// 0 to 20.
+    pub fn set_volume(&self, level: u8) {
+        if self.usb_sound() {
+            write(&gpio(SPEAKER, "value"), if self.headphones() { "0" } else { "1" });
+        }
         let loudness = decibels(level);
         write(VOLUME, &loudness.to_string());
         // Only there while something has the sound output open.
@@ -139,9 +180,14 @@ impl Mini {
     }
 
     /// These can't really sleep. The screen goes off and the processor slows
-    /// down until the power button is pressed or the lid opens.
-    pub fn nap(&self) -> bool {
-        let Ok(mut keys) = Keys::open() else { return false };
+    /// down until the power button is pressed or the lid opens. That still uses
+    /// the battery, so it ends after a while, unless a charger is connected.
+    pub fn nap(&self) -> Slept {
+        let Ok(mut keys) = Keys::open(&[BUTTONS]) else { return Slept::Failed };
+        // A test can't wait that long.
+        let longest = std::env::var("YINZ_NAP_SECONDS").ok().and_then(|s| s.parse().ok());
+        let longest = Duration::from_secs(longest.unwrap_or(30 * 60));
+        let mut since = Instant::now();
         let before = fs::read_to_string(GOVERNOR).unwrap_or_default();
         write(FRAMEBUFFER, "GUI_SHOW 0 off");
         write(&format!("{PWM}/pwm0/enable"), "0");
@@ -149,21 +195,29 @@ impl Mini {
         let mut closed = Self::lid_closed();
         // Only what is pressed from here on wakes it.
         while keys.wait(0).is_ok_and(|keys| !keys.is_empty()) {}
-        loop {
+        let slept = loop {
             if keys.wait(500).is_ok_and(|keys| keys.contains(&(Key::Power, true))) {
-                break;
+                break Slept::Woken;
             }
             let was_closed = std::mem::replace(&mut closed, Self::lid_closed());
             if was_closed && !closed {
-                break;
+                break Slept::Woken;
             }
-        }
+            if since.elapsed() >= longest {
+                if !self.battery().1 {
+                    break Slept::TooLong;
+                }
+                since = Instant::now();
+            }
+        };
         if !before.trim().is_empty() {
             write(GOVERNOR, before.trim());
         }
-        write(FRAMEBUFFER, "GUI_SHOW 0 on");
-        write(&format!("{PWM}/pwm0/enable"), "1");
-        true
+        if slept == Slept::Woken {
+            write(FRAMEBUFFER, "GUI_SHOW 0 on");
+            write(&format!("{PWM}/pwm0/enable"), "1");
+        }
+        slept
     }
 
     /// Percent, and whether it is plugged in.
@@ -198,6 +252,10 @@ fn load_wifi_driver(card: &Path) {
     // 3 is warnings and errors only.
     let result = Command::new("insmod").arg(card.join("Yinz/mini/8188fu.ko")).arg("rtw_drv_log_level=3").status();
     println!("Wi-Fi: loading its driver: {result:?}");
+}
+
+fn gpio(pin: u8, file: &str) -> String {
+    format!("/sys/class/gpio/gpio{pin}/{file}")
 }
 
 /// Steps that sound even: from almost nothing to as loud as is clean.
@@ -265,40 +323,50 @@ fn percent(reading: i32) -> u8 {
     percent.clamp(0.0, 100.0) as u8
 }
 
-/// The buttons, which the kernel presents as one keyboard.
-pub struct Keys(File);
+/// The buttons, which the kernel presents as a keyboard, and on the A30 as two.
+pub struct Keys(Vec<File>);
 
 impl Keys {
-    pub fn open() -> std::io::Result<Self> {
+    /// Waits a little for the first to appear. The others may be missing.
+    pub fn open(paths: &[&str]) -> std::io::Result<Self> {
         use std::os::unix::fs::OpenOptionsExt;
+        let open = |path: &&str| OpenOptions::new().read(true).custom_flags(libc::O_NONBLOCK).open(path);
         let start = Instant::now();
-        loop {
-            match OpenOptions::new().read(true).custom_flags(libc::O_NONBLOCK).open("/dev/input/event0") {
+        let first = loop {
+            match open(&paths[0]) {
                 Err(_) if start.elapsed() < Duration::from_secs(5) => thread::sleep(Duration::from_millis(50)),
-                result => return result.map(Self),
+                result => break result?,
             }
-        }
+        };
+        Ok(Self([first].into_iter().chain(paths[1..].iter().filter_map(|p| open(p).ok())).collect()))
     }
 
     /// Wait up to `ms` for buttons to be pressed (true) or let go (false).
     pub fn wait(&mut self, ms: u64) -> std::io::Result<Vec<(Key, bool)>> {
+        self.wait_with(None, ms)
+    }
+
+    /// The same, but also come back when there is something to read from `other`.
+    pub fn wait_with(&mut self, other: Option<RawFd>, ms: u64) -> std::io::Result<Vec<(Key, bool)>> {
         use std::io::Read;
-        let mut fd = libc::pollfd { fd: self.0.as_raw_fd(), events: libc::POLLIN, revents: 0 };
-        // SAFETY: one entry, which outlives the call.
-        if unsafe { libc::poll(&mut fd, 1, ms as libc::c_int) } <= 0 {
+        let fds = self.0.iter().map(AsRawFd::as_raw_fd).chain(other);
+        let mut fds: Vec<_> = fds.map(|fd| libc::pollfd { fd, events: libc::POLLIN, revents: 0 }).collect();
+        // SAFETY: the pointer and count describe one vector, which outlives the call.
+        if unsafe { libc::poll(fds.as_mut_ptr(), fds.len() as libc::nfds_t, ms as libc::c_int) } <= 0 {
             return Ok(Vec::new());
         }
-        let mut events = [0u8; EVENT * 32];
-        match self.0.read(&mut events) {
-            // Never on a handheld, but a test uses an ordinary file.
-            Ok(0) => {
-                thread::sleep(Duration::from_millis(ms));
-                Ok(Vec::new())
+        let mut out = Vec::new();
+        for (file, _) in self.0.iter_mut().zip(&fds).filter(|(_, fd)| fd.revents != 0) {
+            let mut events = [0u8; EVENT * 32];
+            match file.read(&mut events) {
+                // Never on a handheld, but a test uses an ordinary file.
+                Ok(0) => thread::sleep(Duration::from_millis(ms)),
+                Ok(length) => out.extend(events[..length].as_chunks().0.iter().filter_map(key)),
+                Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => {}
+                Err(e) => return Err(e),
             }
-            Ok(length) => Ok(events[..length].as_chunks().0.iter().filter_map(key).collect()),
-            Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => Ok(Vec::new()),
-            Err(e) => Err(e),
         }
+        Ok(out)
     }
 }
 

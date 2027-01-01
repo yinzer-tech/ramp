@@ -6,9 +6,8 @@ the handheld is back to stock. On screen it is called **Yinz**.
 
 For the Flip and Flip V2, Mini, Mini Plus, Mini Flip and A30.
 
-**Being tested.** The menu, games, sleep and Wi-Fi work on a Flip V2. The menu and games start
-on a Mini Plus; its sound and Wi-Fi are new. The Mini and Mini Flip are not tried on a real one
-yet. The A30 doesn't start it yet.
+**Being tested.** The menu, games, sleep and Wi-Fi work on a Flip V2, and the menu, games, sound
+and Wi-Fi on a Mini Plus. The Mini, Mini Flip and A30 are not tried on a real one yet.
 
 ## Put it on a card
 
@@ -35,8 +34,13 @@ PlayStation games run better with your own BIOS file in `Bios`.
 | Menu, in a game | Save and open the game switcher |
 | Menu, held in a game | RetroArch's own menu |
 
+The Mini has no volume keys that Yinz can read. There, Menu + left or right is the volume, and
+Menu + up or down the brightness. Unplug the charger before switching a Mini off: with one
+connected it may start again.
+
 The Minis can't really sleep: the game stops and the screen goes off, but the battery keeps
-draining slowly. Switch off if you won't be back soon.
+draining slowly. After 30 minutes asleep they save the game and switch off, unless they are
+charging.
 
 Switched off during a game, or out of battery? The next start goes straight back to it.
 
@@ -67,7 +71,7 @@ can be found, and otherwise the handheld switches off.
     cargo run -p preview -- 752x560      the same at the larger screen size
     cargo run -p preview -- shots        draw the pictures in shots/ again
     retroarch/build.sh arm64             RetroArch and its cores for the Flip, in Docker (first time only)
-    retroarch/build.sh arm32             the same for the Minis
+    retroarch/build.sh arm32             the same for the Minis and the A30
     ./build.sh                           pack build/ramp.zip
     test/run                             pack it and run every check
 
@@ -97,7 +101,7 @@ Free to use and change, never to sell. The code is under the
 - **RetroArch** and its cores (Gambatte, mGBA, FCEUmm, Snes9x, Genesis Plus GX, PCSX
   ReARMed) are built from github.com/libretro, at the versions in
   [versions.txt](retroarch/versions.txt). They are unchanged, except that RetroArch for the
-  Minis has our own drivers for their screen, sound and buttons, in `retroarch/mini`. Each keeps its own licence, in `Yinz/licences`
+  Minis and the A30 has our own drivers for their screen, sound and buttons, in `retroarch/mini`. Each keeps its own licence, in `Yinz/licences`
   on the card.
 - **Inter**, Copyright 2020 The Inter Project Authors, SIL Open Font License 1.1.
 - **Droid Sans Fallback**, Copyright Google Corporation, Apache License 2.0. It covers
@@ -106,6 +110,9 @@ Free to use and change, never to sell. The code is under the
   for the RTL8188FU, version 5.7.4.2, under the GPL. It is the ready-made copy from Allium, not
   built here. Before Ramp is offered to others, its source must be offered too.
 - [Allium](https://github.com/goweiwen/Allium) (MIT) showed how the Minis' battery, volume and
-  backlight work.
+  backlight work, and where the Mini Flip's sound goes.
+- [MinUI](https://github.com/shauninman/MinUI) and
+  [steward-fu](https://steward-fu.github.io/website/handheld/miyoo_a30_cpp_joystick.htm) showed how
+  the A30's screen, sound and stick work. Ramp contains none of their code.
 - [Onion](https://github.com/OnionUI/Onion) inspired the layout. Ramp contains none of its
   code or artwork.

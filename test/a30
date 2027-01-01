@@ -1,0 +1,6 @@
+#!/bin/sh
+# Play a tiny game with the 32-bit build on a pretend A30, in Docker. With a
+# folder as argument, keep pictures of the screen there.
+set -eu
+cd "$(dirname "$0")/.."
+docker run --rm ${1:+-v "$1:/pictures"} -v "$PWD/build/zip:/zip:ro" -v "$PWD/test:/test:ro" ramp-build-arm32 python3 /test/a30.py

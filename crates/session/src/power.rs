@@ -6,13 +6,14 @@ use std::process::Command;
 use std::thread::sleep as wait;
 use std::time::Duration;
 
-use device::Miyoo;
+use device::{Miyoo, Slept};
 use ui::Settings;
 
 use crate::network;
 
-/// Sleep, and come back once it should be awake.
-pub fn sleep(card: &Path, settings: &Settings) {
+/// Sleep, and come back once it should be awake (true), or has slept for so long
+/// that it should be switched off (false).
+pub fn sleep(card: &Path, settings: &Settings) -> bool {
     // The battery may run out before it wakes.
     sync();
     if settings.wifi {
@@ -20,8 +21,17 @@ pub fn sleep(card: &Path, settings: &Settings) {
     }
     println!("Sleeping");
     // Anything may wake it, a charger for one. With the lid closed it goes back.
-    while Miyoo::sleep() && Miyoo::lid_closed() {
-        wait(Duration::from_secs(1));
+    loop {
+        match Miyoo::sleep() {
+            Slept::Woken if Miyoo::lid_closed() => wait(Duration::from_secs(1)),
+            Slept::TooLong => {
+                println!("Asleep for long enough");
+                // A game goes on for a moment to save. Nobody should hear it.
+                Miyoo::set_volume(0);
+                return false;
+            }
+            Slept::Woken | Slept::Failed => break,
+        }
     }
     println!("Awake");
     // The sound chip forgets these.
@@ -30,6 +40,7 @@ pub fn sleep(card: &Path, settings: &Settings) {
     if settings.wifi {
         network::switch(card, true);
     }
+    true
 }
 
 /// Doesn't return.

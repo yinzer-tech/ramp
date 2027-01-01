@@ -74,6 +74,43 @@ impl Pad {
     }
 }
 
+/// The A30's stick, which sends 0xFF, two bytes of no use, x, y and 0xFE.
+/// The same is in retroarch/mini/buttons.c for games.
+#[derive(Default)]
+pub struct Stick {
+    message: Vec<u8>,
+    /// For x and y: where it first rested, and how far it has gone from there.
+    axes: [Option<(i32, i32)>; 2],
+}
+
+impl Stick {
+    /// Where the stick is after these bytes, each way from -32767 to 32767.
+    pub fn bytes(&mut self, bytes: &[u8]) -> Option<[i32; 2]> {
+        let mut place = None;
+        for &byte in bytes {
+            if self.message.is_empty() && byte != 0xFF {
+                continue;
+            }
+            self.message.push(byte);
+            if let [_, _, _, x, y, end] = self.message[..] {
+                self.message.clear();
+                if end == 0xFE {
+                    place = Some([self.axis(0, x), self.axis(1, y)]);
+                }
+            }
+        }
+        place
+    }
+
+    fn axis(&mut self, n: usize, raw: u8) -> i32 {
+        let raw = i32::from(raw);
+        let (middle, reach) = self.axes[n].get_or_insert((if (96..=160).contains(&raw) { raw } else { 128 }, 50));
+        let from = raw - *middle;
+        *reach = from.abs().max(*reach);
+        if from.abs() < 8 { 0 } else { from * 32767 / *reach }
+    }
+}
+
 /// Repeats a held direction or volume key.
 #[derive(Default)]
 struct Repeat {
@@ -127,12 +164,19 @@ pub struct Controls {
     /// Until then the power button is the press that woke the handheld.
     waking_until: u64,
     lid_closed: bool,
+    /// Menu with left and right is the volume, and with up and down the
+    /// brightness, for a handheld without volume keys.
+    menu_with_pad: bool,
 }
 
 impl Controls {
     const MENU_HOLD_MS: u64 = 600;
     const POWER_HOLD_MS: u64 = 2000;
     const WAKING_MS: u64 = 1000;
+
+    pub fn new(volume_keys: bool) -> Self {
+        Self { menu_with_pad: !volume_keys, ..Self::default() }
+    }
 
     pub fn key(&mut self, key: Key, down: bool, ms: u64) -> Option<Press> {
         self.repeat.key(key, down, ms);
@@ -157,6 +201,17 @@ impl Controls {
     }
 
     fn press(&mut self, key: Key) -> Press {
+        if self.menu_down && self.menu_with_pad {
+            let press = match key {
+                Key::Right => Press::Volume(true),
+                Key::Left => Press::Volume(false),
+                Key::Up => Press::Brightness(true),
+                Key::Down => Press::Brightness(false),
+                _ => return Press::Key(key),
+            };
+            self.menu_at = None;
+            return press;
+        }
         let up = match key {
             Key::VolumeUp => true,
             Key::VolumeDown => false,
@@ -189,7 +244,7 @@ impl Controls {
 
     /// After sleeping: whatever was held no longer is.
     pub fn woke(&mut self, ms: u64) {
-        *self = Self { waking_until: ms + Self::WAKING_MS, ..Self::default() };
+        *self = Self { waking_until: ms + Self::WAKING_MS, menu_with_pad: self.menu_with_pad, ..Self::default() };
     }
 
     /// Is something held that `tick` will want to see soon?
@@ -228,6 +283,17 @@ mod tests {
         assert_eq!(events(&mut pad, 3, 0, 0), [(Key::Right, false)]);
     }
 
+    #[test]
+    fn stick() {
+        let mut stick = Stick::default();
+        assert_eq!(stick.bytes(&[7, 0xFE, 0xFF, 0, 0]), None, "starts in the middle of one");
+        assert_eq!(stick.bytes(&[120, 130, 0xFE]), Some([0, 0]), "where it rests is the middle");
+        assert_eq!(stick.bytes(&[0xFF, 0, 0, 170, 126, 0xFE]), Some([32767, 0]));
+        assert_eq!(stick.bytes(&[0xFF, 0, 0, 20, 30, 0xFE]), Some([-32767, -32767]));
+        assert_eq!(stick.bytes(&[0xFF, 0, 0, 170, 130, 0xFE]), Some([16383, 0]), "it goes further than that");
+        assert_eq!(stick.bytes(&[0xFF, 0, 0, 1, 1, 1]), None);
+    }
+
     use Press::{Brightness, MenuHold, MenuTap, PowerOff, Sleep, Volume};
 
     #[test]
@@ -259,6 +325,22 @@ mod tests {
         c.key(Key::VolumeDown, false, 2750);
         assert_eq!(c.key(Key::Menu, false, 2800), None, "nor a tap");
         assert_eq!(c.key(Key::VolumeDown, true, 2900), Some(Volume(false)));
+    }
+
+    #[test]
+    fn menu_with_the_pad() {
+        let mut c = Controls::new(false);
+        assert_eq!(c.key(Key::Left, true, 0), Some(Press::Key(Key::Left)));
+        c.woke(10);
+        c.key(Key::Menu, true, 2000);
+        assert_eq!(c.key(Key::Right, true, 2100), Some(Volume(true)));
+        assert_eq!(c.tick(2700), Some(Volume(true)), "it repeats, and is not a hold");
+        c.key(Key::Right, false, 2710);
+        assert_eq!(c.key(Key::Down, true, 2750), Some(Brightness(false)));
+        assert_eq!(c.key(Key::Menu, false, 2800), None, "nor a tap");
+        let mut c = Controls::new(true);
+        c.key(Key::Menu, true, 0);
+        assert_eq!(c.key(Key::Left, true, 100), Some(Press::Key(Key::Left)));
     }
 
     #[test]

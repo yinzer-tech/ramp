@@ -1,4 +1,5 @@
-//! The Minis' screen: memory that is shown as it is, mounted upside down.
+//! The Minis' and the A30's screen: memory that is shown as it is. The Minis'
+//! is mounted upside down, and the A30's on its side.
 
 use std::fs::{File, OpenOptions};
 use std::io;
@@ -84,7 +85,8 @@ impl Framebuffer {
     }
 
     pub fn size(&self) -> (u32, u32) {
-        (self.variable.width, self.variable.height)
+        let (width, height) = (self.variable.width, self.variable.height);
+        (width.max(height), width.min(height))
     }
 
     pub fn show(&mut self, rgba: &[u8]) -> io::Result<()> {
@@ -93,7 +95,13 @@ impl Framebuffer {
         // SAFETY: the mapping lasts as long as `self`, and `open` made sure that
         // every page is inside it. Nothing else here refers to it.
         let memory = unsafe { slice::from_raw_parts_mut(self.memory, self.length) };
-        turn(rgba, &mut memory[self.page as usize * size..][..size], self.variable.width as usize, self.line);
+        let out = &mut memory[self.page as usize * size..][..size];
+        let (width, height) = (self.variable.width as usize, self.variable.height as usize);
+        if height > width {
+            turn_sideways(rgba, out, height, self.line)
+        } else {
+            turn(rgba, out, width, self.line)
+        }
         self.variable.y = self.page * self.variable.height;
         call(&self.device, PAN, &mut self.variable)
     }
@@ -127,6 +135,20 @@ fn turn(rgba: &[u8], out: &mut [u8], width: usize, line: usize) {
     }
 }
 
+/// The same, but onto its side: the right edge of the picture, from top to
+/// bottom, is the first line.
+fn turn_sideways(rgba: &[u8], out: &mut [u8], width: usize, line: usize) {
+    let rows: Vec<&[[u8; 4]]> = rgba.chunks_exact(width * 4).map(|row| row.as_chunks().0).collect();
+    let mut column = vec![0u8; rows.len() * 4];
+    for (x, to) in (0..width).rev().zip(out.chunks_exact_mut(line)) {
+        for (row, to) in rows.iter().zip(column.as_chunks_mut().0) {
+            let [red, green, blue, _] = row[x];
+            *to = [blue, green, red, 255];
+        }
+        to[..column.len()].copy_from_slice(&column);
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -138,6 +160,16 @@ mod tests {
         turn(&picture, &mut out, 2, 12);
         assert_eq!(out[..8], [12, 11, 10, 255, 9, 8, 7, 255]);
         assert_eq!(out[12..20], [6, 5, 4, 255, 3, 2, 1, 255]);
+    }
+
+    #[test]
+    fn on_its_side() {
+        // Three wide and two high: a b c, d e f.
+        let picture: Vec<u8> = (1..=6).flat_map(|n| [0, 0, n, 0]).collect();
+        let mut out = [0u8; 8 * 3];
+        turn_sideways(&picture, &mut out, 3, 8);
+        let seen: Vec<u8> = out.chunks(4).map(|p| p[0]).collect();
+        assert_eq!(seen, [3, 6, 2, 5, 1, 4]);
     }
 
     #[test]

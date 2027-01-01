@@ -1,8 +1,9 @@
-/* RetroArch's sound on the Miyoo Mini family. Built in place of
+/* RetroArch's sound on the Miyoo Mini family and the A30. Built in place of
  * audio/drivers/oss.c, because stock has no OSS of its own.
  *
  * Sound goes to the chip through the handheld's own libmi_ao, opened at run
- * time; the declarations below are only as much of it as is used here.
+ * time; the declarations below are only as much of it as is used here. The A30
+ * has ALSA instead, opened in the same way.
  *
  * Copyright (C) 2026 Yinzer Tech. GPL version 3 or later, like RetroArch. */
 
@@ -57,6 +58,18 @@ typedef struct
    int32_t (*set_volume)(int32_t device, int32_t db);
    int32_t (*set_mute)(int32_t device, uint8_t on);
 
+   /* ALSA, if there is a pcm. */
+   void *pcm;
+   int (*pcm_open)(void **pcm, const char *name, int stream, int mode);
+   int (*pcm_set)(void *pcm, int format, int access, unsigned channels, unsigned rate, int resample, unsigned us);
+   int (*pcm_get)(void *pcm, unsigned long *buffer, unsigned long *period);
+   long (*pcm_write)(void *pcm, const void *data, unsigned long frames);
+   long (*pcm_free)(void *pcm);
+   int (*pcm_recover)(void *pcm, int error, int silent);
+   int (*pcm_drop)(void *pcm);
+   int (*pcm_prepare)(void *pcm);
+   int (*pcm_close)(void *pcm);
+
    size_t size;          /* how much to keep waiting to be played, in bytes */
    unsigned bytes_a_second;
    bool nonblock, paused;
@@ -91,9 +104,79 @@ static bool find_all(mini_audio_t *a)
    return all;
 }
 
+/* Stock sets "default" up with its own loudness, which Yinz looks after. */
+static bool open_alsa(mini_audio_t *a, unsigned rate, unsigned latency)
+{
+   enum { PLAYBACK = 0, S16_LE = 2, INTERLEAVED = 3 };
+   bool all = true;
+   unsigned long buffer, period;
+   int error;
+   void *lib = dlopen("libasound.so.2", RTLD_NOW);
+   if (!lib)
+      return false;
+#define FIND(field, name) all = (*(void**)&a->field = dlsym(lib, name)) && all
+   FIND(pcm_open,    "snd_pcm_open");
+   FIND(pcm_set,     "snd_pcm_set_params");
+   FIND(pcm_get,     "snd_pcm_get_params");
+   FIND(pcm_write,   "snd_pcm_writei");
+   FIND(pcm_free,    "snd_pcm_avail_update");
+   FIND(pcm_recover, "snd_pcm_recover");
+   FIND(pcm_drop,    "snd_pcm_drop");
+   FIND(pcm_prepare, "snd_pcm_prepare");
+   FIND(pcm_close,   "snd_pcm_close");
+#undef FIND
+   if (!all || (error = a->pcm_open(&a->pcm, "default", PLAYBACK, 0)) < 0)
+   {
+      RARCH_ERR("[Mini] Can't open ALSA: %d.\n", all ? error : 0);
+      a->pcm = NULL;
+      return false;
+   }
+   if (     (error = a->pcm_set(a->pcm, S16_LE, INTERLEAVED, 2, rate, 1, latency * 1000)) < 0
+         || (error = a->pcm_get(a->pcm, &buffer, &period)) < 0)
+   {
+      RARCH_ERR("[Mini] ALSA won't play this: %d.\n", error);
+      a->pcm_close(a->pcm);
+      a->pcm = NULL;
+      return false;
+   }
+   a->size = buffer * 4;
+   return true;
+}
+
+static ssize_t write_alsa(mini_audio_t *a, const uint8_t *buf, size_t size)
+{
+   size_t done = 0;
+   int failed  = 0;
+   while (size - done >= 4)
+   {
+      size_t some = (size - done) / 4;
+      long sent;
+      if (a->nonblock)
+      {
+         long room = a->pcm_free(a->pcm);
+         if (room >= 0 && (size_t)room < some)
+            some = room;
+         if (!some)
+            break;
+      }
+      sent = a->pcm_write(a->pcm, buf + done, some);
+      if (sent >= 0)
+         done += sent * 4;
+      /* It ran dry, or the handheld slept. Dropping a little beats hanging. */
+      else if (a->pcm_recover(a->pcm, sent, 1) < 0 || ++failed > 3)
+         return size;
+   }
+   return done;
+}
+
 static size_t waiting(mini_audio_t *a)
 {
    state_t state = {0};
+   if (a->pcm)
+   {
+      long room = a->pcm_free(a->pcm);
+      return room < 0 || (size_t)room * 4 > a->size ? 0 : a->size - room * 4;
+   }
    return a->query(0, 0, &state) ? 0 : state.busy;
 }
 
@@ -110,6 +193,12 @@ static void *mini_audio_init(const char *device, unsigned rate, unsigned latency
       *new_rate = rate = 48000;
    a->bytes_a_second = rate * 4;
    a->size           = ((size_t)a->bytes_a_second * (latency ? latency : 64) / 1000) & ~(size_t)15;
+
+   if (access("/config/lib/libmi_ao.so", F_OK) && open_alsa(a, rate, latency ? latency : 64))
+   {
+      RARCH_LOG("[Mini] Sound through ALSA at %u Hz, %u bytes ahead.\n", rate, (unsigned)a->size);
+      return a;
+   }
 
    memset(&how, 0, sizeof(how));
    how.rate       = rate;
@@ -148,6 +237,8 @@ static ssize_t mini_audio_write(void *data, const void *buf, size_t size)
    size_t done     = 0;
    if (a->paused)
       return 0;
+   if (a->pcm)
+      return write_alsa(a, (const uint8_t*)buf, size);
    while (done < size)
    {
       frame_t frame;
@@ -187,13 +278,19 @@ static bool mini_audio_stop(void *data)
 {
    mini_audio_t *a = (mini_audio_t*)data;
    a->paused       = true;
-   a->clear(0, 0);
+   if (a->pcm)
+      a->pcm_drop(a->pcm);
+   else
+      a->clear(0, 0);
    return true;
 }
 
 static bool mini_audio_start(void *data, bool is_shutdown)
 {
-   ((mini_audio_t*)data)->paused = false;
+   mini_audio_t *a = (mini_audio_t*)data;
+   if (a->pcm && a->paused)
+      a->pcm_prepare(a->pcm);
+   a->paused = false;
    return true;
 }
 
@@ -204,9 +301,14 @@ static bool mini_audio_use_float(void *data) { return false; }
 static void mini_audio_free(void *data)
 {
    mini_audio_t *a = (mini_audio_t*)data;
-   a->clear(0, 0);
-   a->disable_channel(0, 0);
-   a->disable(0);
+   if (a->pcm)
+      a->pcm_close(a->pcm);
+   else
+   {
+      a->clear(0, 0);
+      a->disable_channel(0, 0);
+      a->disable(0);
+   }
    free(a);
 }
 

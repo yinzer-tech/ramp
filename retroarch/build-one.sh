@@ -17,11 +17,11 @@ fi
 
 strip=strip
 if [ "$bits" = arm32 ]; then
-	# The Minis' processor, and nothing needed from them but the C library.
+	# The Minis' and A30's processor, and nothing needed from them but the C library.
 	export CROSS_COMPILE=arm-linux-gnueabihf-
 	strip=${CROSS_COMPILE}strip
 	export CC="${CROSS_COMPILE}gcc" CXX="${CROSS_COMPILE}g++" AR="${CROSS_COMPILE}ar"
-	export CFLAGS="-mcpu=cortex-a7 -mfpu=neon-vfpv4 -mfloat-abi=hard"
+	export CFLAGS="-mcpu=cortex-a7 -mfpu=neon-vfpv4 -mfloat-abi=hard -include /recipe/mini/older.h"
 	export CXXFLAGS="$CFLAGS" LDFLAGS="-static-libgcc -static-libstdc++"
 fi
 
@@ -38,6 +38,8 @@ if [ "$name" = RetroArch ] && [ "$bits" = arm32 ]; then
 		--disable-materialui --disable-xmb --disable-ozone --disable-freetype --disable-ffmpeg --disable-mpv \
 		--disable-qt --disable-discord --disable-cheevos --disable-netplaydiscovery --disable-translate \
 		--disable-microphone --disable-cdrom --disable-v4l2 --disable-libusb --disable-hid --disable-ssl
+	# Named like this it would be the handheld's own, not the one built in.
+	sed -i 's/LIBS += -lstdc++$/LIBS +=/' Makefile.common
 	make -j5 LINK="$CXX $LDFLAGS"
 	$strip -o /out/retroarch retroarch
 elif [ "$name" = RetroArch ]; then

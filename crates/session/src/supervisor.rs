@@ -59,6 +59,9 @@ pub fn run(card: &Path) -> ExitCode {
         eprintln!("Can't make {FOLDER}: {e}");
         return ExitCode::FAILURE;
     }
+    // To find out whether a Mini could really sleep.
+    let modes = fs::read_to_string("/sys/power/state").unwrap_or_else(|e| e.to_string());
+    println!("Ways to sleep: {}", modes.trim());
     clock::not_behind(card);
     Miyoo::start();
     // The menu does this too, but a game may come first.

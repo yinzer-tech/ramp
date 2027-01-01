@@ -1,91 +1,21 @@
-"""Runs in the 32-bit build container, made to look like a Miyoo Mini: the real
-program, RetroArch and our drivers for it. The Mini's own libraries, its screen
-and its buttons are stand-ins (mini-chip.c and two ordinary files)."""
+"""A pretend Miyoo Mini, and for a moment a Mini Plus. See handheld.py."""
 
-import fcntl, glob, os, shutil, socket, struct, subprocess, sys, time
+import fcntl, os, shutil, socket, subprocess, time
 
-from rom import rom
-
-CARD = "/tmp/card"
-BUTTONS = "/dev/input/event0"
-SIZE = 640 * 480 * 4
-
-
-def fail(why):
-    for log in ("log.txt", "retroarch.log"):
-        print(read(f"{CARD}/Saves/Yinz/{log}")[-5000:])
-    sys.exit("FAILED: " + why)
-
-
-def read(path):
-    return open(path, errors="replace").read() if os.path.exists(path) else ""
-
-
-def wait_for(what, test, seconds=15):
-    end = time.time() + seconds
-    while not test():
-        if time.time() > end:
-            fail(what)
-        time.sleep(0.1)
-
-
-def send(code, down):
-    with open(BUTTONS, "ab") as f:
-        f.write(struct.pack("<iiHHi", 0, 0, 1, code, down) + struct.pack("<iiHHi", 0, 0, 0, 0, 0))
-
-
-def press(code, seconds=0.3):
-    send(code, 1)
-    time.sleep(seconds)
-    send(code, 0)
-    time.sleep(0.3)
-
-
-def picture(name):
-    """What is on the screen, the right way up. Kept if there is somewhere to."""
-    page = int(read("/tmp/shown") or 0)
-    raw = open("/dev/fb0", "rb").read()[page * SIZE:][:SIZE]
-    rows = b"".join(bytes(b for x in range(639, -1, -1) for b in raw[(y * 640 + x) * 4:][:3][::-1])
-                    for y in range(479, -1, -1))
-    if os.path.isdir("/pictures"):
-        open(f"/pictures/{name}.ppm", "wb").write(b"P6 640 480 255\n" + rows)
-    return rows
-
-
-def retroarch():
-    """Its process, and whether that is running (S or R) or stopped (T)."""
-    for stat in glob.glob("/proc/[0-9]*/stat"):
-        folder = os.path.dirname(stat)
-        if "arm32/retroarch" in read(folder + "/cmdline"):
-            return read(stat).rsplit(")", 1)[-1].split()[0]
-
-
-def start(*args):
-    open(BUTTONS, "w").close()
-    shutil.rmtree("/tmp/yinz", ignore_errors=True)
-    env = dict(os.environ, LD_PRELOAD="/config/lib/libmi_sys.so")
-    os.makedirs("/tmp/yinz", exist_ok=True)
-    game = subprocess.Popen([CARD + "/Yinz/arm32/yinz", *args], env=env, stderr=subprocess.STDOUT,
-                            stdout=open(CARD + "/Saves/Yinz/log.txt", "w"), start_new_session=True)
-    time.sleep(6)
-    return game
-
+from handheld import *
 
 os.makedirs("/customer/app")
 shutil.copytree("/usr/arm-linux-gnueabihf/lib", "/config/lib", symlinks=True)
 os.symlink("/config/lib/ld-linux-armhf.so.3", "/lib/ld-linux-armhf.so.3")
 for name in ("common", "sys", "gfx", "ao"):
-    subprocess.run(["arm-linux-gnueabihf-gcc", "-shared", "-fPIC", "-O2", "-w", f"-DLIB_{name}", "-o",
-                    f"/config/lib/libmi_{name}.so", "/test/mini-chip.c", "-ldl"], check=True)
+    library(f"/config/lib/libmi_{name}.so", f"-DLIB_{name}")
 os.makedirs("/dev/input", exist_ok=True)
 open("/dev/fb0", "wb").write(bytes(SIZE * 3))
 open(BUTTONS, "w").close()
 for name in ("reboot", "poweroff"):
     open("/usr/local/sbin/" + name, "w").write(f"#!/bin/sh\necho {name} > /tmp/off\n")
     os.chmod("/usr/local/sbin/" + name, 0o755)
-shutil.copytree("/zip", CARD)
-os.makedirs(CARD + "/Saves/Yinz")
-open(CARD + "/Roms/GB/Test.gb", "wb").write(rom())
+make_card()
 
 # Started as stock does. The stand-in screen is no use to our own menu, so this
 # is also what happens when that can't open.
@@ -114,6 +44,10 @@ send(115, 1)  # volume up
 time.sleep(0.1)
 send(115, 0)
 wait_for("the volume", lambda: '"volume": 11' in read(CARD + "/Saves/Yinz/settings.json"))
+send(1, 1)  # Menu with right, for a Mini without volume keys
+press(106, 0.1)
+send(1, 0)
+wait_for("the volume with Menu", lambda: '"volume": 12' in read(CARD + "/Saves/Yinz/settings.json"))
 time.sleep(1)
 if picture("message")[(470 * 640 + 630) * 3:][:3] != b"\x10\x10\x10":
     fail("no message at the bottom of the screen")
@@ -131,29 +65,32 @@ menu = picture("menu")
 if len(set(menu[i:i + 3] for i in range(0, len(menu), 3))) < 3:
     fail("the emulator's menu did not open")
 press(1, 1)
-press(1)
-try:
-    if game.wait(20):
-        fail("the game ended with an error")
-except subprocess.TimeoutExpired:
-    fail("tapping Menu did not end the game")
-save, state = CARD + "/Saves/Games/GB/Test.srm", CARD + "/Saves/States/GB/Test.state.auto"
-for file in (save, state, state + ".png"):
-    if not os.path.exists(file):
-        fail("missing " + file)
-seen = open(save, "rb").read()[:2]
-if seen != bytes([0b1001, 0b0100]):
-    fail(f"pressed A, Start and Up but the game saw {seen.hex()}")
+check_saved(game)
 
 # Go on with a game after switching off, and switch off again.
 open(CARD + "/Saves/Yinz/playing", "w").write("GB/Test.gb")
 game = start("session", CARD)
-if read("/tmp/loudness") != "-11":
+if read("/tmp/loudness") != "-9":
     fail(f"the game started at {read('/tmp/loudness')} dB")
 press(116, 2.6)
 wait_for("switching off", lambda: read("/tmp/off") == "reboot\n", 25)
 if read(CARD + "/Saves/Yinz/playing") != "GB/Test.gb":
     fail("switching off should note the game")
+os.killpg(game.pid, 9)
+
+# Left asleep for too long: it saves, notes the game and switches off by itself.
+for file in ("/tmp/off", CARD + "/Saves/States/GB/Test.state.auto"):
+    os.remove(file)
+open(CARD + "/Saves/Yinz/playing", "w").write("GB/Test.gb")
+os.environ["YINZ_NAP_SECONDS"] = "3"
+game = start("session", CARD)
+press(116)
+wait_for("the nap", lambda: retroarch() == "T")
+wait_for("switching off after a long nap", lambda: read("/tmp/off") == "reboot\n", 25)
+if read(CARD + "/Saves/Yinz/playing") != "GB/Test.gb" or not os.path.exists(CARD + "/Saves/States/GB/Test.state.auto"):
+    fail("a long nap should save and note the game")
+if read("/tmp/yinz/volume") != "-60":
+    fail("it should be silent while it saves")
 os.killpg(game.pid, 9)
 
 # The same, but a Mini Plus: its own programs for the Wi-Fi chip are used. What
@@ -176,4 +113,4 @@ if used != [["insmod", CARD + "/Yinz/mini/8188fu.ko"], ["axp_test", "wifion"], [
     fail(f"Wi-Fi was started with {used}")
 if read("/tmp/wifi").count("/config/lib:/customer/lib:/lib") != 2:
     fail("the handheld's programs need its libraries")
-print("ok: starting, buttons, picture, sound, volume, nap, emulator menu, saving, switching off, Wi-Fi")
+print("ok: starting, buttons, picture, sound, volume, naps, emulator menu, saving, switching off, Wi-Fi")

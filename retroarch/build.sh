@@ -1,6 +1,6 @@
 #!/bin/sh
 # Build RetroArch and the cores into build/retroarch: arm64 for the Flip, arm32
-# for the Minis.
+# for the Minis and the A30.
 #   retroarch/build.sh arm32         everything for the Minis
 #   retroarch/build.sh arm64 mgba    only what is named
 # Sources are kept in a Docker volume, so a second run only builds what changed.

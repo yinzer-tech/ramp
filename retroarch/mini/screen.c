@@ -1,4 +1,4 @@
-/* RetroArch's picture on the Miyoo Mini family. Built in place of
+/* RetroArch's picture on the Miyoo Mini family and the A30. Built in place of
  * gfx/drivers/omap_gfx.c, whose hardware no Miyoo has.
  *
  * The screen is /dev/fb0, mounted upside down, with room for several pages.
@@ -6,6 +6,8 @@
  * libraries on the handheld itself, opened at run time; the declarations below
  * are only as much of their interface as is used here. Without them the
  * processor does the work.
+ *
+ * The A30's is mounted on its side, and has no such engine.
  *
  * Copyright (C) 2026 Yinzer Tech. GPL version 3 or later, like RetroArch. */
 
@@ -80,6 +82,9 @@ typedef struct
    struct fb_fix_screeninfo fix;
    uint8_t *screen;
    unsigned pages, page;
+   /* As the player sees it. */
+   unsigned width, height;
+   bool sideways;
 
    engine_t engine;
    bool has_engine;
@@ -188,26 +193,58 @@ static bool picture_size(mini_t *m, picture_t *p, unsigned width, unsigned heigh
    return true;
 }
 
+/* Where a point that the player sees is in a page. */
+static uint32_t *point(mini_t *m, uint8_t *page, int x, int y)
+{
+   if (m->sideways)
+      return (uint32_t*)(page + (m->width - 1 - x) * m->fix.line_length) + y;
+   return (uint32_t*)(page + (m->height - 1 - y) * m->fix.line_length) + m->width - 1 - x;
+}
+
+static uint32_t from_rgb565(uint32_t s)
+{
+   uint32_t r = s >> 11, g = (s >> 5) & 63, b = s & 31;
+   return (r << 3 | r >> 2) << 16 | (g << 2 | g >> 4) << 8 | (b << 3 | b >> 2);
+}
+
+/* One column of the picture is one line of the screen's memory. That memory is
+ * slow to reach in small pieces, so each line is made elsewhere first. */
+static void put_sideways(mini_t *m, const picture_t *p, const rect_t *to, uint8_t *page)
+{
+   uint32_t line[1024], last = ~0u;
+   int x, y;
+   if (to->height > sizeof(line) / sizeof(line[0]))
+      return;
+   for (x = to->width - 1; x >= 0; x--)
+   {
+      uint32_t at = x * p->width / to->width;
+      if (at != last)
+         for (y = 0; y < (int)to->height; y++)
+         {
+            const uint8_t *from = p->memory + (y * p->height / to->height) * p->stride;
+            line[y] = 0xFF000000 | (p->rgb32 ? ((const uint32_t*)from)[at] : from_rgb565(((const uint16_t*)from)[at]));
+         }
+      last = at;
+      memcpy(point(m, page, to->x + x, to->y), line, to->height * 4);
+   }
+}
+
 static void put_by_processor(mini_t *m, const picture_t *p, const rect_t *to, uint8_t *page)
 {
    int x, y;
+   if (m->sideways)
+   {
+      put_sideways(m, p, to, page);
+      return;
+   }
    for (y = 0; y < (int)to->height; y++)
    {
       const uint8_t *from = p->memory + (y * p->height / to->height) * p->stride;
-      uint32_t *out = (uint32_t*)(page + (m->var.yres - 1 - to->y - y) * m->fix.line_length)
-         + m->var.xres - 1 - to->x;
+      uint32_t *out       = point(m, page, to->x, to->y + y);
       for (x = 0; x < (int)to->width; x++)
       {
-         uint32_t c, at = x * p->width / to->width;
-         if (p->rgb32)
-            c = ((const uint32_t*)from)[at];
-         else
-         {
-            uint32_t s = ((const uint16_t*)from)[at];
-            uint32_t r = s >> 11, g = (s >> 5) & 63, b = s & 31;
-            c = (r << 3 | r >> 2) << 16 | (g << 2 | g >> 4) << 8 | (b << 3 | b >> 2);
-         }
-         *out-- = c | 0xFF000000;
+         uint32_t at = x * p->width / to->width;
+         *out-- = 0xFF000000 | (p->rgb32 ? ((const uint32_t*)from)[at] : from_rgb565(((const uint16_t*)from)[at]));
       }
    }
 }
@@ -265,19 +302,16 @@ static void write_message(mini_t *m, const char *msg)
 {
    const struct font_atlas *atlas;
    uint8_t *page   = m->screen + m->page * m->var.yres * m->fix.line_length;
-   int line        = m->var.yres / 16;
-   int left        = m->var.xres / 32;
-   int base        = m->var.yres - line / 2;
-   int right       = m->var.xres - left;
+   int line        = m->height / 16;
+   int left        = m->width / 32;
+   int base        = m->height - line / 2;
+   int right       = m->width - left;
    int x, y;
    if (!m->font)
       return;
-   for (y = base - line; y < (int)m->var.yres; y++)
-   {
-      uint32_t *row = (uint32_t*)(page + (m->var.yres - 1 - y) * m->fix.line_length);
-      for (x = 0; x < (int)m->var.xres; x++)
-         row[x] = 0xFF101010;
-   }
+   for (x = 0; x < (int)m->width; x++)
+      for (y = base - line; y < (int)m->height; y++)
+         *point(m, page, x, y) = 0xFF101010;
    m->stale = m->pages;
    atlas    = m->font_driver->get_atlas(m->font);
    for (; *msg && left < right; msg++)
@@ -289,14 +323,13 @@ static void write_message(mini_t *m, const char *msg)
       {
          const uint8_t *from = atlas->buffer + (g->atlas_offset_y + y) * atlas->width + g->atlas_offset_x;
          int to_y = base + g->draw_offset_y + y;
-         if (to_y < 0 || to_y >= (int)m->var.yres)
+         if (to_y < 0 || to_y >= (int)m->height)
             continue;
          for (x = 0; x < (int)g->width; x++)
          {
             int to_x = left + g->draw_offset_x + x;
-            if (from[x] > 0x10 && to_x >= 0 && to_x < (int)m->var.xres)
-               ((uint32_t*)(page + (m->var.yres - 1 - to_y) * m->fix.line_length))
-                  [m->var.xres - 1 - to_x] = 0xFF000000 | from[x] * 0x010101u;
+            if (from[x] > 0x10 && to_x >= 0 && to_x < (int)m->width)
+               *point(m, page, to_x, to_y) = 0xFF000000 | from[x] * 0x010101u;
          }
       }
       left += g->advance_x;
@@ -363,18 +396,21 @@ static void *mini_init(const video_info_t *video, input_driver_t **input, void *
       goto fail;
    }
    m->page       = m->pages > 1 ? 1 : 0;
-   m->has_engine = engine_open(&m->engine);
-   RARCH_LOG("[Mini] %ux%u, %u pages, scaled by the %s.\n", m->var.xres, m->var.yres,
+   m->sideways   = m->var.yres > m->var.xres;
+   m->width      = m->sideways ? m->var.yres : m->var.xres;
+   m->height     = m->sideways ? m->var.xres : m->var.yres;
+   m->has_engine = !m->sideways && engine_open(&m->engine);
+   RARCH_LOG("[Mini] %ux%u, %u pages, scaled by the %s.\n", m->width, m->height,
          m->pages, m->has_engine ? "2D engine" : "processor");
 
    m->rgb32       = video->rgb32;
    m->keep_aspect = video->force_aspect;
    m->resize      = true;
-   m->vp.full_width  = m->var.xres;
-   m->vp.full_height = m->var.yres;
-   video_driver_set_size(m->var.xres, m->var.yres);
+   m->vp.full_width  = m->width;
+   m->vp.full_height = m->height;
+   video_driver_set_size(m->width, m->height);
    if (settings->bools.video_font_enable
-         && !font_renderer_create_default(&m->font_driver, &m->font, NULL, m->var.yres / 20))
+         && !font_renderer_create_default(&m->font_driver, &m->font, NULL, m->height / 20))
       m->font = NULL;
    if (input && input_data)
       *input = NULL;
@@ -429,8 +465,8 @@ static bool mini_frame(void *data, const void *frame, unsigned width, unsigned h
    {
       p         = &m->menu;
       to.x      = to.y = 0;
-      to.width  = m->var.xres;
-      to.height = m->var.yres;
+      to.width  = m->width;
+      to.height = m->height;
    }
    if (!p->memory || !to.width || !to.height)
       return true;

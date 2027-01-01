@@ -17,6 +17,7 @@ check package test/package & pids="$pids $!"
 check start test/start & pids="$pids $!"
 check game test/game & pids="$pids $!"
 check mini test/mini & pids="$pids $!"
+check a30 test/a30 & pids="$pids $!"
 check wifi test/wifi & pids="$pids $!"
 check send test/send & pids="$pids $!"
 failed=0
