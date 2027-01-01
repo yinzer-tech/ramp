@@ -6,13 +6,13 @@ use std::{env, fs, mem, ptr};
 
 use device::keys::{Key, Press};
 use device::{Miyoo, Screen};
-use ui::{Action, App, Button, Canvas, Level, Settings, Status, Watching};
+use ui::{Action, App, Button, Canvas, Level, Settings, Status, Update, Watching};
 
 use crate::game;
 use crate::handheld::{Event, Handheld};
 use crate::network::{self, Network};
 use crate::power;
-use crate::supervisor::{Next, PLACE};
+use crate::supervisor::{Next, PLACE, version};
 
 /// How often the clock and battery are looked at.
 const STATUS_MS: u64 = 2000;
@@ -20,6 +20,8 @@ const STATUS_MS: u64 = 2000;
 const ONLINE_MS: u64 = 1000;
 /// Between looks at the lid and headphones.
 const IDLE_MS: u64 = 500;
+/// A new version that has run for this long works.
+const WORKS_MS: u64 = 60_000;
 /// Between frames while something slides, and between looks at a held button.
 const FRAME_MS: u64 = 16;
 
@@ -28,7 +30,7 @@ pub fn run(card: &Path, switcher: bool) -> Result<(), Box<dyn Error>> {
     let mut screen = Screen::open()?;
     let (width, height) = screen.size();
     let mut canvas = Canvas::new(width, height);
-    let mut app = App::new(card, about());
+    let mut app = App::new(card, about(card));
     app.only_consoles(game::consoles(card));
     if !Miyoo::has_wifi() {
         app.hide_wifi();
@@ -51,6 +53,7 @@ pub fn run(card: &Path, switcher: bool) -> Result<(), Box<dyn Error>> {
     let mut wifi = app.settings().wifi;
     let mut online_at = 0;
     let mut watched = Watching::Nothing;
+    let mut works = false;
     // Asked to sleep while a file was arriving.
     let mut sleep_later = false;
     loop {
@@ -82,6 +85,11 @@ pub fn run(card: &Path, switcher: bool) -> Result<(), Box<dyn Error>> {
                     None
                 }
             };
+            // It can be seen and used, or nobody would have chosen that.
+            if !works && action.is_some() {
+                works = true;
+                update::confirm(card);
+            }
             match action {
                 None => {}
                 Some(Action::Apply(settings)) => {
@@ -93,6 +101,7 @@ pub fn run(card: &Path, switcher: bool) -> Result<(), Box<dyn Error>> {
                 }
                 Some(Action::Join { ssid, password }) => network.join(ssid, password),
                 Some(Action::Forget(ssid)) => network.forget(&ssid),
+                Some(Action::Update) => network.update(),
                 Some(Action::Play(game)) => return leave(&app, &Next::Play(game.file)),
                 Some(Action::RunApp(folder)) => return leave(&app, &Next::App(folder)),
                 Some(Action::PowerOff) => {
@@ -110,10 +119,17 @@ pub fn run(card: &Path, switcher: bool) -> Result<(), Box<dyn Error>> {
             handheld.woke();
             changed = true;
         }
+        if !works && ms >= WORKS_MS {
+            works = true;
+            update::confirm(card);
+        }
         let watching = app.watching();
         if watching != watched || watching != Watching::Nothing && ms >= online_at + ONLINE_MS {
             (watched, online_at) = (watching, ms);
             let online = network.look(watching, ms);
+            if online.update == Update::Ready {
+                return leave(&app, &Next::Restart);
+            }
             changed |= app.set_online(online);
         }
         if ms >= status_at + STATUS_MS {
@@ -167,11 +183,11 @@ fn apply(settings: &Settings) {
     Miyoo::set_volume(settings.volume);
 }
 
-fn about() -> Vec<(String, String)> {
+fn about(card: &Path) -> Vec<(String, String)> {
     let row = |a: &str, b: &str| (a.to_owned(), b.to_owned());
     vec![
         row("Device", Miyoo::name().unwrap_or_default()),
-        row("Yinz version", env!("CARGO_PKG_VERSION")),
+        row("Yinz version", &version(card)),
         row("Miyoo firmware", &Miyoo::firmware()),
     ]
 }

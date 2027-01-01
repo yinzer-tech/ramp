@@ -11,7 +11,7 @@ use std::path::{Path, PathBuf};
 
 pub use canvas::{Align, Canvas};
 pub use library::{CONSOLES, Console, Game};
-pub use online::{Network, Online, Sending, Standing, Watching};
+pub use online::{Network, Online, Sending, Standing, Update, Watching};
 pub use resvg::tiny_skia::{Color, Pixmap};
 use serde::{Deserialize, Serialize};
 pub use store::{Level, Settings, TIME_ZONES};
@@ -61,6 +61,8 @@ pub enum Action {
         password: Option<String>,
     },
     Forget(Vec<u8>),
+    /// Get the new version, or look for one again.
+    Update,
     PowerOff,
 }
 
@@ -89,6 +91,7 @@ enum Screen {
     Settings,
     Wifi,
     Keyboard,
+    Update,
     About,
 }
 
@@ -100,7 +103,8 @@ const HOME: [(&str, &str, Screen); 5] = [
     ("Settings", "home-setting", Screen::Settings),
 ];
 
-const SETTINGS: [&str; 7] = ["Volume", "Brightness", "Theme", "Wi-Fi", "Time Zone", "About This Device", "Power Off"];
+const SETTINGS: [&str; 8] =
+    ["Volume", "Brightness", "Theme", "Wi-Fi", "Time Zone", "Check for Updates", "About This Device", "Power Off"];
 
 #[derive(Deserialize, Serialize)]
 struct View {
@@ -169,7 +173,7 @@ impl App {
 
     /// For a handheld without Wi-Fi: leave out what needs it.
     pub fn hide_wifi(&mut self) {
-        self.rows.retain(|r| *r != "Wi-Fi");
+        self.rows.retain(|r| !matches!(*r, "Wi-Fi" | "Check for Updates"));
         self.apps.retain(|a| !a.folder.as_os_str().is_empty());
     }
 
@@ -188,7 +192,7 @@ impl App {
         let fits = |v: &View| match v.screen {
             Screen::Games(n) => n < self.systems.len(),
             // They need more than their place.
-            Screen::Keyboard | Screen::Send => false,
+            Screen::Keyboard | Screen::Send | Screen::Update => false,
             _ => true,
         };
         if !views.is_empty() && views.iter().all(fits) {
@@ -237,7 +241,7 @@ impl App {
             Screen::Wifi if self.settings.wifi => 1 + self.online.networks.len(),
             Screen::Wifi => 1,
             Screen::Keyboard => online::KEYS,
-            Screen::Send => 0,
+            Screen::Send | Screen::Update => 0,
         }
     }
 
@@ -253,6 +257,7 @@ impl App {
             Screen::Settings => "Settings",
             Screen::Wifi | Screen::Keyboard => "Wi-Fi",
             Screen::Send => "Send Games",
+            Screen::Update => "Updates",
             Screen::About => "About This Device",
         }
     }
@@ -263,6 +268,9 @@ impl App {
         let View { screen, cursor, .. } = *self.view();
         match button {
             Button::A => return self.open(screen, cursor),
+            // Too late to stop.
+            Button::B
+                if screen == Screen::Update && matches!(self.online.update, Update::Installing(_) | Update::Ready) => {}
             Button::B => {
                 if self.views.len() > 1 {
                     self.views.pop();
@@ -312,12 +320,20 @@ impl App {
             Screen::Settings => match self.rows[cursor] {
                 "Theme" | "Time Zone" => return self.adjust(cursor, true),
                 "Wi-Fi" => Screen::Wifi,
+                "Check for Updates" => {
+                    self.online = Online::default();
+                    Screen::Update
+                }
                 "About This Device" => Screen::About,
                 "Power Off" => return Some(Action::PowerOff),
                 _ => return None,
             },
             Screen::Wifi => return self.open_network(),
             Screen::Keyboard => return self.type_key(cursor),
+            Screen::Update => {
+                let asks = matches!(self.online.update, Update::Found { .. } | Update::Failed(..));
+                return (asks && self.settings.wifi).then_some(Action::Update);
+            }
             _ => return None,
         };
         self.views.push(View { screen: next, cursor: 0, top: 0 });
@@ -437,6 +453,7 @@ impl App {
             Screen::Send => self.draw_send(c),
             Screen::Wifi => self.draw_wifi(c, ms),
             Screen::Keyboard => self.draw_keyboard(c),
+            Screen::Update => self.draw_update(c),
             Screen::Settings | Screen::About => self.draw_settings(c),
             _ => self.draw_games(c, ms),
         }
@@ -478,7 +495,7 @@ impl App {
 
     fn hints(&self) -> Vec<(&'static str, &'static str)> {
         let View { screen, cursor, .. } = *self.view();
-        if matches!(screen, Screen::Wifi | Screen::Keyboard | Screen::Send) {
+        if matches!(screen, Screen::Wifi | Screen::Keyboard | Screen::Send | Screen::Update) {
             return self.online_hints();
         }
         let a = match screen {
@@ -488,7 +505,7 @@ impl App {
             Screen::Recents | Screen::Switcher | Screen::Favorites | Screen::Games(_) => "Play",
             Screen::Settings => match self.rows[cursor] {
                 "Theme" | "Time Zone" => "Change",
-                "Wi-Fi" | "About This Device" => "Open",
+                "Wi-Fi" | "Check for Updates" | "About This Device" => "Open",
                 "Power Off" => "Turn Off",
                 _ => "",
             },

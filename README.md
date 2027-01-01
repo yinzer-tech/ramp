@@ -90,6 +90,20 @@ Passwords are kept readable in `Saves/Yinz/wifi.conf` on the card, because Ramp 
 to the handheld itself. Anyone holding the card can read them. Networks that need WPA3, a user
 name, or that hide their name are not supported.
 
+## Updates
+
+For all but the Mini, which has no Wi-Fi. Settings, then Check for Updates, looks for a newer
+[release](https://github.com/yinzer-tech/ramp/releases), shows what changed, and asks before it
+downloads. Yinz never looks by itself. It needs about 350 MB free on the card, and a battery
+above 20% or the charger.
+
+Only the `Yinz` folder and the two files that start it are replaced. Games, saves, settings, BIOS
+files and apps stay as they are. If the new version doesn't start, the one before it comes back.
+
+Every download is checked against the checksum GitHub publishes for it. The secure connection
+uses [rustls-rustcrypto](https://github.com/RustCrypto/rustls-rustcrypto), a young library that
+nobody has audited yet. Names are looked up at 1.1.1.1 or 8.8.8.8.
+
 ## If something goes wrong
 
 `Saves/Yinz/log.txt` and `Saves/Yinz/retroarch.log` say what
@@ -103,13 +117,14 @@ can be found, and otherwise the handheld switches off.
     cargo run -p preview -- shots        draw the pictures in shots/ again
     retroarch/build.sh arm64             RetroArch and its cores for the Flip, in Docker (first time only)
     retroarch/build.sh arm32             the same for the Minis and the A30
-    ./build.sh                           pack build/ramp.zip
+    ./build.sh                           pack build/ramp.zip, as a trial
+    ./build.sh 0.1.0-6                   pack it for the release with that tag
     test/run                             pack it and run every check
 
 `crates/ui` holds the screens and draws them into memory; it knows nothing about
 devices. `crates/preview` shows them on a computer. `crates/device` is the handheld's
 screen, buttons, sound level, battery and Wi-Fi, `crates/send` is the page for sending games,
-and `crates/session` runs the menu and the games on it. `card/` is copied onto the card as it is. `assets/` holds the drawings
+`crates/update` fetches new versions and puts them on the card, and `crates/session` runs the menu and the games on it. `card/` is copied onto the card as it is. `assets/` holds the drawings
 (`icons.txt`), which console and app uses which (`systems.txt`, `apps.txt`), the
 colours (`palettes.json`), the fonts, and the titles of Neo Geo and arcade games
 (`titles-*.txt`, made by `retroarch/titles.py`).

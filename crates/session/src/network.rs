@@ -9,6 +9,7 @@ use send::Server;
 use ui::{Online, Sending, Standing, Watching};
 
 use crate::game;
+use crate::updater::Updater;
 
 /// Between looks around for networks.
 const SCAN_MS: u64 = 10_000;
@@ -19,11 +20,12 @@ pub struct Network {
     card: PathBuf,
     scanned_at: Option<u64>,
     server: Option<Server>,
+    updater: Option<Updater>,
 }
 
 impl Network {
     pub fn new(card: &Path) -> Self {
-        Self { card: card.to_owned(), scanned_at: None, server: None }
+        Self { card: card.to_owned(), scanned_at: None, server: None, updater: None }
     }
 
     /// What the open screen needs to know. Send Games runs only while its screen
@@ -31,6 +33,9 @@ impl Network {
     pub fn look(&mut self, watching: Watching, ms: u64) -> Online {
         if watching != Watching::Sending {
             self.server = None;
+        }
+        if watching != Watching::Update && !self.installing() {
+            self.updater = None;
         }
         match watching {
             Watching::Nothing => Online::default(),
@@ -43,6 +48,13 @@ impl Network {
                 Online { networks: networks.into_iter().map(shown).collect(), ..Online::default() }
             }
             Watching::Sending => self.sending(),
+            Watching::Update => {
+                if self.updater.is_none() && wifi::link().address.is_some() {
+                    self.updater = Some(Updater::start(&self.card));
+                }
+                let update = self.updater.as_ref().map(Updater::at).unwrap_or_default();
+                Online { update, ..Online::default() }
+            }
         }
     }
 
@@ -65,9 +77,20 @@ impl Network {
         Online { sending, received: progress.received, arriving: progress.arriving, ..Online::default() }
     }
 
-    /// A file is arriving: not a good time to sleep.
+    /// Get the update that was found, or else look again.
+    pub fn update(&mut self) {
+        if !self.updater.as_ref().is_some_and(Updater::go) {
+            self.updater = None;
+        }
+    }
+
+    fn installing(&self) -> bool {
+        self.updater.as_ref().is_some_and(Updater::installing)
+    }
+
+    /// The card is being written to: not a good time to sleep.
     pub fn busy(&self) -> bool {
-        self.server.as_ref().is_some_and(Server::busy)
+        self.server.as_ref().is_some_and(Server::busy) || self.installing()
     }
 
     /// Join a network now, and first from then on. Without a password it is an

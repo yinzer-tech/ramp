@@ -21,6 +21,7 @@ check mini test/mini & pids="$pids $!"
 check a30 test/a30 & pids="$pids $!"
 check wifi test/wifi & pids="$pids $!"
 check send test/send & pids="$pids $!"
+check update test/update & pids="$pids $!"
 failed=0
 for pid in $pids; do wait "$pid" || failed=1; done
 rm -r "$logs"

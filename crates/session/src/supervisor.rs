@@ -23,6 +23,8 @@ pub enum Next {
     Play(String),
     /// A folder with a launch.sh.
     App(PathBuf),
+    /// A new version is on the card.
+    Restart,
 }
 
 impl Next {
@@ -30,6 +32,7 @@ impl Next {
         let text = match self {
             Next::Play(file) => format!("play {file}"),
             Next::App(folder) => format!("app {}", folder.display()),
+            Next::Restart => "restart ".into(),
         };
         fs::write(NEXT, text)
     }
@@ -41,19 +44,28 @@ impl Next {
         match kind {
             "play" => Some(Next::Play(what.into())),
             "app" => Some(Next::App(what.into())),
+            "restart" => Some(Next::Restart),
             _ => None,
         }
     }
 }
 
-/// Returns only if the menu can't be kept running. The card's start script then
-/// hands over to stock.
+/// What card/Yinz/start.sh takes as: start the version that is on the card now.
+const RESTART: u8 = 10;
+
+/// As its release calls it, if it came from one.
+pub fn version(card: &Path) -> String {
+    update::version(card).unwrap_or_else(|| env!("CARGO_PKG_VERSION").into())
+}
+
+/// Returns only for a new version, or if the menu can't be kept running. The card's
+/// start script then hands over to stock.
 pub fn run(card: &Path) -> ExitCode {
     let Some(name) = Miyoo::name() else {
         eprintln!("This is not a handheld that Yinz knows");
         return ExitCode::FAILURE;
     };
-    println!("Yinz {} on a {name}", env!("CARGO_PKG_VERSION"));
+    println!("Yinz {} on a {name}", version(card));
     let _ = fs::remove_dir_all(FOLDER);
     if let Err(e) = fs::create_dir_all(FOLDER) {
         eprintln!("Can't make {FOLDER}: {e}");
@@ -92,6 +104,10 @@ pub fn run(card: &Path) -> ExitCode {
                     .env("TZ", Settings::load(card).tz())
                     .status()
                     .map(|_| ()),
+                Next::Restart => {
+                    network::switch(card, false);
+                    return ExitCode::from(RESTART);
+                }
             };
             if let Err(e) = result {
                 eprintln!("That didn't run: {e}");

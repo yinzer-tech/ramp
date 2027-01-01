@@ -3,7 +3,9 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use ui::{Align, App, Button, Canvas, Color, Level, Network, Online, Pixmap, Sending, Standing, Status, THEMES};
+use ui::{
+    Align, App, Button, Canvas, Color, Level, Network, Online, Pixmap, Sending, Standing, Status, THEMES, Update,
+};
 
 const GAMES: [(&str, &str, &[&str]); 13] = [
     (
@@ -96,6 +98,7 @@ pub fn online() -> Online {
         sending: Sending::Ready { address: "http://192.168.1.23".into(), code: "412907".into() },
         received: 3,
         arriving: Some(("Three Rivers Racing (USA, Europe) (Rev 1).gb".into(), 40)),
+        update: Update::Waiting,
     }
 }
 
@@ -159,7 +162,7 @@ pub fn shots(work: &Path) -> std::io::Result<Vec<(String, Pixmap)>> {
             take(&app, "keyboard", &status, 0);
             go(&mut app, &[Right, Right, A, Down, A, A, Down, A, Up, Up, Up, A, Right, A, A, A, A, A, A, A]);
             take(&app, "keyboard typed", &status, 0);
-            go(&mut app, &[B, B, Down, Down, A]);
+            go(&mut app, &[B, B, Down, Down, Down, A]);
             take(&app, "about", &status, 0);
             app.step_level(Level::Volume, true, 0);
             take(&app, "volume", &status, 0);
@@ -173,6 +176,21 @@ pub fn shots(work: &Path) -> std::io::Result<Vec<(String, Pixmap)>> {
             take(&app, "send arriving", &status, 0);
             app.set_online(Online { sending: Sending::Closed, ..Online::default() });
             take(&app, "send closed", &status, 0);
+            let mut app = App::new(&card, about());
+            go(&mut app, &[Left, A, Up, Up, Up, A]);
+            let notes = "## New\n\n- PSP games on the Flip and Flip V2\n- **Updates** over Wi-Fi, without taking the card \
+                         out of the handheld\n\n## Fixed\n\n- Sound after waking up";
+            for (name, update) in [
+                ("update waiting", Update::Waiting),
+                ("update newest", Update::Newest),
+                ("update found", Update::Found { version: "0.1.0-7".into(), notes: notes.into(), megabytes: 48 }),
+                ("update downloading", Update::Downloading(40)),
+                ("update installing", Update::Installing(75)),
+                ("update failed", Update::Failed("Can't reach GitHub", "Check the Wi-Fi and the time")),
+            ] {
+                app.set_online(Online { update, ..Online::default() });
+                take(&app, name, &status, 0);
+            }
             // A game with a picture of where it was left.
             let left_off = card.join("Saves/States/GB");
             fs::create_dir_all(&left_off)?;

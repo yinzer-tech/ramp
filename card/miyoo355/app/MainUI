@@ -1,3 +1,13 @@
 #!/bin/sh
 # Stock starts this on a Flip that has never been changed.
-exec /bin/sh "$(dirname "$0")/../../Yinz/start.sh"
+card=$(cd "$(dirname "$0")/../.." && pwd)
+# Without that, the power went in the middle of an update. Its folder can be there
+# and empty: a card may keep a new name before what belongs to it.
+if [ ! -f "$card/Yinz/start.sh" ]; then
+	[ -d "$card/Yinz" ] && rm -rf "$card/Yinz.bad" && mv "$card/Yinz" "$card/Yinz.bad"
+	for other in old new; do
+		[ -f "$card/Yinz.$other/start.sh" ] && mv "$card/Yinz.$other" "$card/Yinz" && break
+	done
+	sync
+fi
+exec /bin/sh "$card/Yinz/start.sh"

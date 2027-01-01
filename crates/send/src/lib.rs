@@ -14,6 +14,8 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use std::thread::{self, sleep};
 use std::time::{Duration, Instant};
 
+pub use place::free;
+
 use http::{Reply, Request};
 use ui::Console;
 

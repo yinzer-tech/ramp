@@ -1,0 +1,27 @@
+#!/bin/sh
+# Updates, on FAT32 cards: the tests for both processors, then the power going at
+# every step. With `real` as argument, only a real download from GitHub.
+set -eu
+cd "$(dirname "$0")/.."
+test/image
+tests() {
+	cargo test -q -p update --lib --target "$1" --no-run --message-format=json |
+		sed -n 's/.*"executable":"\([^"]*\)".*/\1/p'
+}
+arm64=$(tests aarch64-unknown-linux-musl)
+arm32=$(tests armv7-unknown-linux-musleabihf)
+if [ "${1:-}" = real ]; then
+	docker run --rm -v "$arm64:/arm64:ro" -v "$arm32:/arm32:ro" ramp-test sh -c '
+		for p in /arm64 /arm32; do $p --ignored --nocapture a_real_release; done'
+	exit
+fi
+part() {
+	docker run --rm --privileged --network none ${DISK:+-e DISK} -v "$arm64:/arm64:ro" -v "$arm32:/arm32:ro" \
+		-v "$PWD/build/zip:/zip:ro" -v "$PWD/test:/test:ro" ramp-test python3 /test/update.py "$1"
+}
+part tests & one=$!
+part cuts & two=$!
+part back & three=$!
+failed=0
+for pid in $one $two $three; do wait "$pid" || failed=1; done
+exit $failed

@@ -47,6 +47,29 @@ pub enum Sending {
     Closed,
 }
 
+/// How far an update is.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub enum Update {
+    /// Not on a network yet.
+    #[default]
+    Waiting,
+    Checking,
+    /// There is nothing newer.
+    Newest,
+    Found {
+        version: String,
+        notes: String,
+        megabytes: u64,
+    },
+    /// In percent.
+    Downloading(u8),
+    Installing(u8),
+    /// It is on the card. Yinz has to start again.
+    Ready,
+    /// What went wrong, and what to do about it.
+    Failed(&'static str, &'static str),
+}
+
 /// What the device reports while one of these screens is open.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Online {
@@ -56,6 +79,7 @@ pub struct Online {
     pub received: u32,
     /// The one arriving now, in percent.
     pub arriving: Option<(String, u8)>,
+    pub update: Update,
 }
 
 /// What `Online` is needed for.
@@ -64,6 +88,7 @@ pub enum Watching {
     Nothing,
     Networks,
     Sending,
+    Update,
 }
 
 /// A password being typed.
@@ -94,6 +119,7 @@ impl App {
         match self.view().screen {
             Screen::Wifi | Screen::Keyboard if self.settings.wifi => Watching::Networks,
             Screen::Send => Watching::Sending,
+            Screen::Update if self.settings.wifi => Watching::Update,
             _ => Watching::Nothing,
         }
     }
@@ -208,6 +234,12 @@ impl App {
                 _ => {}
             },
             Screen::Keyboard => hints.push(("A", "Type")),
+            Screen::Update => match self.online.update {
+                Update::Found { .. } => hints.push(("A", "Update")),
+                Update::Failed(..) => hints.push(("A", "Try Again")),
+                Update::Installing(_) | Update::Ready => return hints,
+                _ => {}
+            },
             _ => {}
         }
         hints.push(("B", "Back"));
@@ -344,5 +376,58 @@ impl App {
             c.rect(middle - 180.0, 348.0, 3.6 * f32::from(*percent), 6.0, p.accent);
         }
         c.text(&received, middle, 380.0, 18.0, p.quiet, Align::Center);
+    }
+
+    pub(crate) fn draw_update(&self, c: &mut Canvas) {
+        let p = &self.palette;
+        let middle = c.width / 2.0;
+        let (doing, percent, help) = match &self.online.update {
+            _ if !self.settings.wifi => return self.draw_empty(c, "Wi-Fi is off", "Turn it on in Settings first"),
+            Update::Waiting => {
+                return self.draw_empty(c, "Not on Wi-Fi yet", "Joining a saved network, or pick one in Settings");
+            }
+            Update::Checking => return self.draw_empty(c, "Looking for a new version…", ""),
+            Update::Newest => return self.draw_empty(c, "This is the newest version", "Nothing to do"),
+            Update::Failed(title, help) => return self.draw_empty(c, title, help),
+            Update::Ready => return self.draw_empty(c, "Starting the new version…", ""),
+            Update::Found { version, notes, megabytes } => return self.draw_found(c, version, notes, *megabytes),
+            Update::Downloading(percent) => ("Downloading", *percent, "Going back stops it. It carries on next time"),
+            Update::Installing(percent) => ("Putting it on the card", *percent, "Please leave it on"),
+        };
+        c.text(doing, middle, 200.0, 22.0, p.text, Align::Center);
+        c.rect(middle - 180.0, 232.0, 360.0, 6.0, p.raised);
+        if percent > 0 {
+            c.rect(middle - 180.0, 232.0, 3.6 * f32::from(percent.min(100)), 6.0, p.accent);
+        }
+        c.text(&format!("{percent}%"), middle, 262.0, 18.0, p.text, Align::Center);
+        c.text(help, middle, 300.0, 18.0, p.quiet, Align::Center);
+    }
+
+    fn draw_found(&self, c: &mut Canvas, version: &str, notes: &str, megabytes: u64) {
+        let p = &self.palette;
+        let room = c.width - MARGIN * 2.0;
+        c.text_in(&format!("Yinz {version}"), MARGIN, 96.0, 28.0, p.text, room - 120.0, None);
+        c.text(&format!("{megabytes} MB"), c.width - MARGIN, 96.0, 18.0, p.quiet, Align::Right);
+        c.text("Games and saves stay as they are", MARGIN, 130.0, 18.0, p.quiet, Align::Left);
+        let mut y = 176.0;
+        for line in notes.lines() {
+            // Releases are written in Markdown.
+            let line = line.trim_start_matches(['#', '*', '-', ' ']).replace(['*', '`'], "");
+            let mut words = line.split_whitespace().peekable();
+            while words.peek().is_some() {
+                if y > BOTTOM - 16.0 {
+                    return;
+                }
+                let mut shown = words.next().unwrap_or_default().to_owned();
+                while let Some(word) = words.peek()
+                    && c.measure(&format!("{shown} {word}"), 18.0) <= room
+                {
+                    shown = format!("{shown} {word}");
+                    words.next();
+                }
+                c.text_in(&shown, MARGIN, y, 18.0, p.text, room, None);
+                y += 27.0;
+            }
+        }
     }
 }

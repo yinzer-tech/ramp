@@ -15,6 +15,8 @@ mod network;
 mod power;
 #[cfg(target_os = "linux")]
 mod supervisor;
+#[cfg(target_os = "linux")]
+mod updater;
 
 #[cfg(target_os = "linux")]
 fn main() -> std::process::ExitCode {
