@@ -107,8 +107,9 @@ Free to use and change, never to sell. The code is under the
 - **Droid Sans Fallback**, Copyright Google Corporation, Apache License 2.0. It covers
   Japanese and Chinese, but not Korean.
 - **The Wi-Fi driver** for the Mini Plus and Mini Flip, `card/Yinz/mini/8188fu.ko`, is Realtek's
-  for the RTL8188FU, version 5.7.4.2, under the GPL. It is the ready-made copy from Allium, not
-  built here. Before Ramp is offered to others, its source must be offered too.
+  for the RTL8188FU, version 5.7.4.2, under the [GPL, version 2](assets/8188fu-LICENSE.txt). It is
+  the ready-made copy from Allium, not built here. Realtek's source for that version is
+  [published by Milk-V](https://github.com/milkv-duo/duo-buildroot-sdk/tree/5b1a8a0bd87bed8eec38b1670c790a4041c50155/osdrv/extdrv/wireless/realtek/rtl8188f).
 - [Allium](https://github.com/goweiwen/Allium) (MIT) showed how the Minis' battery, volume and
   backlight work, and where the Mini Flip's sound goes.
 - [MinUI](https://github.com/shauninman/MinUI) and

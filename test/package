@@ -35,8 +35,10 @@ if found != programs:
     wrong.append(f"programs differ: {sorted(found ^ programs)}")
 names = set(card.namelist())
 licences = {f"Yinz/licences/{line.split()[0]}.txt" for line in (root / "retroarch/versions.txt").open() if line[0] != "#"}
-for need in {"miyoo355/app/MainUI", ".tmp_update/updater", "Yinz/start.sh", "Yinz/retroarch.cfg", "Yinz/flip.cfg", "Yinz/mini.cfg", DRIVER, "Yinz/LICENSE"} | licences:
+for need in {"miyoo355/app/MainUI", ".tmp_update/updater", "Yinz/start.sh", "Yinz/retroarch.cfg", "Yinz/flip.cfg", "Yinz/mini.cfg", DRIVER, "Yinz/licences/8188fu-LICENSE.txt", "Yinz/LICENSE"} | licences:
     if need not in names:
         wrong.append(f"{need} is missing")
+if "Yinz/licences/8188fu-LICENSE.txt" in names and b"END OF TERMS AND CONDITIONS" not in card.read("Yinz/licences/8188fu-LICENSE.txt"):
+    wrong.append("the Wi-Fi driver's licence is not complete")
 print("\n".join("FAILED: " + w for w in wrong) or "ok: package contents")
 sys.exit(bool(wrong))
