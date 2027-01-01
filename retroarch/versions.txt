@@ -8,3 +8,6 @@ libretro-fceumm      dac51b8e48afffb0532190972b94e4a5aea7d6f1 Makefile.libretro
 snes9x               af870e0e46e02c64818d02db221040cc06d4aafc libretro/Makefile
 Genesis-Plus-GX      5d0164bc3f6795c84bc1f0035554743d14604acc Makefile.libretro
 pcsx_rearmed         e18c57469424764a191275868fa292da5899cb42 Makefile.libretro
+beetle-ngp-libretro  a50d5ac288a81f2104ddf43195a4efdd15c72227 Makefile
+fbalpha2012_neogeo   e092097037d494c50d17c5144a2758d68538061b makefile.libretro
+mame2003-plus-libretro 4c63971edc35b79144fc685306be06c10e09d552 Makefile

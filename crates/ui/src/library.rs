@@ -1,12 +1,17 @@
 //! What is on the card: games and apps.
 
+use std::collections::HashMap;
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::sync::OnceLock;
 
 use serde::Deserialize;
 
 const SYSTEMS: &str = include_str!("../../../assets/systems.txt");
 const APPS: &str = include_str!("../../../assets/apps.txt");
+/// Made by retroarch/titles.py.
+const NEO_GEO: &str = include_str!("../../../assets/titles-neogeo.txt");
+const ARCADE: &str = include_str!("../../../assets/titles-arcade.txt");
 
 /// A console Ramp can play.
 #[derive(Debug, PartialEq)]
@@ -17,7 +22,7 @@ pub struct Console {
     extensions: &'static [&'static str],
 }
 
-pub const CONSOLES: [Console; 9] = [
+pub const CONSOLES: [Console; 12] = [
     Console { folder: "GB", name: "Game Boy", extensions: &["gb", "zip", "7z"] },
     Console { folder: "GBC", name: "GB Color", extensions: &["gbc", "gb", "zip", "7z"] },
     Console { folder: "GBA", name: "GB Advance", extensions: &["gba", "zip", "7z"] },
@@ -28,11 +33,24 @@ pub const CONSOLES: [Console; 9] = [
     Console { folder: "GG", name: "Game Gear", extensions: &["gg", "zip", "7z"] },
     // Not "bin": those belong to a cue file.
     Console { folder: "PS", name: "PlayStation", extensions: &["chd", "pbp", "cue", "m3u"] },
+    Console { folder: "NGP", name: "Neo Geo Pocket", extensions: &["ngp", "ngc", "zip", "7z"] },
+    Console { folder: "NEOGEO", name: "Neo Geo", extensions: &["zip", "7z"] },
+    Console { folder: "ARCADE", name: "Arcade", extensions: &["zip"] },
 ];
 
 impl Console {
     pub fn drawing(&self) -> &'static str {
         lookup(SYSTEMS, self.folder).unwrap_or("cartridge")
+    }
+
+    /// The title of a game here whose file has a short name, such as mslug.zip.
+    /// Empty if the file isn't a game but something that games need.
+    fn title(&self, short: &str) -> Option<&'static str> {
+        static TITLES: OnceLock<[HashMap<&str, &str>; 2]> = OnceLock::new();
+        let n = ["NEOGEO", "ARCADE"].iter().position(|f| *f == self.folder)?;
+        let titles =
+            TITLES.get_or_init(|| [NEO_GEO, ARCADE].map(|t| t.lines().filter_map(|l| l.split_once('=')).collect()));
+        titles[n].get(short.to_ascii_lowercase().as_str()).copied()
     }
 
     /// Is this one of its games, going by the file name?
@@ -58,6 +76,7 @@ pub struct Game {
     pub console: &'static Console,
     /// Path under Roms, such as "GB/Block Drop.gb".
     pub file: String,
+    /// As shown. What belongs to the game goes by the name of its file.
     pub name: String,
 }
 
@@ -67,8 +86,13 @@ impl Game {
         let path = Path::new(file);
         let folder = path.components().next()?.as_os_str();
         let console = CONSOLES.iter().find(|c| c.folder == folder)?;
-        let name = path.file_stem()?.to_str()?.to_owned();
-        console.plays(path).then(|| Game { console, file: file.to_owned(), name })
+        let stem = path.file_stem()?.to_str()?;
+        let name = console.title(stem).unwrap_or(stem).to_owned();
+        (console.plays(path) && !name.is_empty()).then(|| Game { console, file: file.to_owned(), name })
+    }
+
+    fn stem(&self) -> &str {
+        Path::new(&self.file).file_stem().and_then(|s| s.to_str()).unwrap_or_default()
     }
 
     /// Where RetroArch keeps what it saves on leaving a game: "auto" for the
@@ -84,13 +108,13 @@ impl Game {
 
     fn saved(&self, card: &Path, kind: &str, extension: &str) -> PathBuf {
         let folder = Path::new(&self.file).parent().and_then(Path::file_name).unwrap_or_default();
-        card.join("Saves").join(kind).join(folder).join(format!("{}.{extension}", self.name))
+        card.join("Saves").join(kind).join(folder).join(format!("{}.{extension}", self.stem()))
     }
 
     /// Box art: Roms/<console>/Imgs/<game>.png or .jpg.
     pub fn art(&self, roms: &Path) -> Option<PathBuf> {
         let folder = roms.join(self.console.folder).join("Imgs");
-        ["png", "jpg"].iter().map(|e| folder.join(format!("{}.{e}", self.name))).find(|p| p.is_file())
+        ["png", "jpg"].iter().map(|e| folder.join(format!("{}.{e}", self.stem()))).find(|p| p.is_file())
     }
 }
 

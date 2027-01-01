@@ -7,7 +7,8 @@ import hashlib, pathlib, re, sys, zipfile
 root = pathlib.Path(__file__).resolve().parent.parent
 card = zipfile.ZipFile(root / "build/ramp.zip")
 wrong = []
-CORES = {"gambatte", "mgba", "fceumm", "snes9x", "genesis_plus_gx", "pcsx_rearmed"}
+CORES = {"gambatte", "mgba", "fceumm", "snes9x", "genesis_plus_gx", "pcsx_rearmed",
+         "mednafen_ngp", "fbalpha2012_neogeo", "mame2003_plus"}
 # Each folder's programs: 64 or 32 bits, and the number for that processor.
 KINDS = {"arm64": (2, 183), "arm32": (1, 40)}
 programs = {f"Yinz/{k}/{p}" for k in KINDS for p in ["yinz", "retroarch", *(f"cores/{c}_libretro.so" for c in CORES)]}

@@ -16,7 +16,7 @@ for both in arm64:aarch64-unknown-linux-musl arm32:armv7-unknown-linux-musleabih
 done
 cp LICENSE README.md retroarch/versions.txt build/zip/Yinz/
 cp LICENSE-artwork assets/*-LICENSE.txt build/retroarch/arm64/licences/* build/zip/Yinz/licences/
-for console in GB GBC GBA FC SFC MD MS GG PS; do mkdir -p "build/zip/Roms/$console/Imgs"; done
+for console in GB GBC GBA FC SFC MD MS GG PS NGP NEOGEO ARCADE; do mkdir -p "build/zip/Roms/$console/Imgs"; done
 find build/zip -name .DS_Store -delete
 (cd build/zip && zip -qrX ../ramp.zip .)
 ls -lh build/ramp.zip

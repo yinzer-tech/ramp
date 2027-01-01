@@ -1,4 +1,4 @@
-"""A tiny Game Boy game for the tests."""
+"""Tiny games for the tests."""
 
 
 def rom():
@@ -19,3 +19,47 @@ def rom():
     rom[0x150:0x150 + len(code)] = code
     rom[0x14D] = -sum(b + 1 for b in rom[0x134:0x14D]) & 0xFF
     return bytes(rom)
+
+
+def pocket_rom():
+    """For the Neo Geo Pocket Color: fills the screen with red, and nothing else."""
+    code = bytes([
+        0xF1, 0xE0, 0x83, 0x02, 0x0F, 0x00,  # the first background colour is red
+        0xF1, 0x18, 0x81, 0x00, 0x80,  # show it
+        0x68, 0xFE,  # stay here
+    ])
+    rom = bytearray(b"\xFF" * 0x80000)
+    rom[0:28] = b"COPYRIGHT BY SNK CORPORATION"
+    rom[0x1C:0x24] = bytes([0x40, 0x00, 0x20, 0x00, 0, 0, 0, 0x10])  # starts at 0x40, in colour
+    rom[0x24:0x40] = b"TEST".ljust(12) + bytes(16)
+    rom[0x40:0x40 + len(code)] = code
+    return bytes(rom)
+
+
+def add_new_consoles(card):
+    """One game for each console whose emulator came later. The zips are empty, as
+    those games can't be made up: their emulators should load and say so."""
+    import os, zipfile
+
+    for file in ("NGP/Test.ngc", "NEOGEO/mslug.zip", "ARCADE/pacman.zip"):
+        path = f"{card}/Roms/{file}"
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        if file.endswith(".zip"):
+            zipfile.ZipFile(path, "w").close()
+        else:
+            open(path, "wb").write(pocket_rom())
+
+
+def try_new_consoles(play, log, fail):
+    """`play` starts a game, lets it run, leaves it, and may return the picture."""
+    picture = play("NGP/Test.ngc")
+    if "Content ran for a total of" not in log():
+        fail("the Neo Geo Pocket game did not run")
+    middle = (240 * 640 + 320) * 3
+    if picture and not (picture[middle] > 200 and picture[middle + 1] < 60):
+        fail(f"the Neo Geo Pocket game should be red, not {picture[middle:middle + 3].hex()}")
+    for file, core, says in (("NEOGEO/mslug.zip", "fbalpha2012_neogeo", "NeoGeo BIOS missing"),
+                             ("ARCADE/pacman.zip", "mame2003_plus", "Required files are missing")):
+        play(file)
+        if f"{core}_libretro.so" not in log() or says not in log():
+            fail(f"{file} should be tried with {core}, which should say: {says}")

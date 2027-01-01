@@ -62,6 +62,42 @@ fn lists_only_playable_games() {
 }
 
 #[test]
+fn short_names_get_titles() {
+    let card = Card::new(&[
+        "Roms/NGP/Card Duel.ngc",
+        "Roms/NEOGEO/mslug.zip",
+        "Roms/NEOGEO/MSLUG2.ZIP",
+        "Roms/NEOGEO/mine.zip",
+        "Roms/NEOGEO/neogeo.zip",
+        "Roms/NEOGEO/Imgs/mslug.png",
+        "Roms/ARCADE/pacman.zip",
+        "Roms/ARCADE/neogeo.zip",
+        "Roms/ARCADE/pgm.zip",
+        "Roms/GB/mslug.zip",
+    ]);
+    let app = card.app();
+    let names: Vec<_> =
+        app.systems.iter().map(|(c, g)| (c.folder, g.iter().map(|g| g.name.as_str()).collect::<Vec<_>>())).collect();
+    let metal = "Metal Slug - Super Vehicle-001";
+    assert_eq!(
+        names,
+        [
+            ("GB", vec!["mslug"]),
+            ("NGP", vec!["Card Duel"]),
+            ("NEOGEO", vec![metal, "Metal Slug 2 - Super Vehicle-001/II", "mine"]),
+            ("ARCADE", vec!["Pac-Man (Midway)"]),
+        ]
+    );
+    // What belongs to a game still goes by its file, as RetroArch has it.
+    let game = &app.systems[2].1[0];
+    assert!(game.art(&card.0.join("Roms")).is_some());
+    assert_eq!(game.save(Path::new("/c")), Path::new("/c/Saves/Games/NEOGEO/mslug.srm"));
+    assert_eq!(game.state(Path::new("/c"), "auto"), Path::new("/c/Saves/States/NEOGEO/mslug.state.auto"));
+    let dotted = Game::from_file("GB/Dr. Who v1.1.gb").unwrap();
+    assert_eq!(dotted.save(Path::new("/c")), Path::new("/c/Saves/Games/GB/Dr. Who v1.1.srm"));
+}
+
+#[test]
 fn playing_a_game_puts_it_first_in_recents() {
     let card = Card::new(&["Roms/GB/a.gb", "Roms/GB/b.gb"]);
     let mut app = card.app();

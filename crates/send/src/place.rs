@@ -110,6 +110,9 @@ mod tests {
             ("PS", "Disc: 1?.bin", "/card/Roms/PS/Disc_ 1_.bin"),
             ("SFC", "ポケット.zip", "/card/Roms/SFC/ポケット.zip"),
             ("GB", "..hidden.gb", "/card/Roms/GB/hidden.gb"),
+            ("NGP", "Card Duel.ngc", "/card/Roms/NGP/Card Duel.ngc"),
+            ("NEOGEO", "neogeo.zip", "/card/Roms/NEOGEO/neogeo.zip"),
+            ("ARCADE", "pacman.zip", "/card/Roms/ARCADE/pacman.zip"),
             ("Bios", "scph1001.bin", "/card/Bios/scph1001.bin"),
         ];
         for (to, name, want) in good {

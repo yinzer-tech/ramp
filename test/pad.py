@@ -3,7 +3,7 @@ to try the real program, RetroArch and settings together. No screen or sound."""
 
 import fcntl, os, shutil, struct, subprocess, sys, time
 
-from rom import rom
+from rom import add_new_consoles, rom, try_new_consoles
 
 CARD = "/tmp/card"
 
@@ -179,4 +179,19 @@ if not os.path.exists(CARD + "/Saves/States/GB/Test.state.before"):
     fail("the older spot should have been set aside")
 if os.path.exists(playing):
     fail("leaving with Menu should not leave a note")
-print("ok: buttons, saving, carrying on, volume, sleep, switching off, losing power")
+
+
+def quick(file):
+    game = subprocess.Popen([CARD + "/Yinz/arm64/yinz", "play", CARD, file])
+    time.sleep(3)
+    if game.poll() is None:
+        pad.press(1, 316)
+        try:
+            game.wait(8)
+        except subprocess.TimeoutExpired:
+            fail("tapping Menu did not end " + file)
+
+
+add_new_consoles(CARD)
+try_new_consoles(quick, lambda: open(CARD + "/Saves/Yinz/retroarch.log", errors="replace").read(), fail)
+print("ok: buttons, saving, carrying on, volume, sleep, switching off, losing power, new consoles")

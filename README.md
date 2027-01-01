@@ -6,8 +6,8 @@ the handheld is back to stock. On screen it is called **Yinz**.
 
 For the Flip and Flip V2, Mini, Mini Plus, Mini Flip and A30.
 
-**Being tested.** The menu, games, sleep and Wi-Fi work on a Flip V2, and the menu, games, sound
-and Wi-Fi on a Mini Plus. The Mini, Mini Flip and A30 are not tried on a real one yet.
+**Being tested.** It works on a Flip V2, Mini, Mini Plus and A30. The Mini Flip is not tried on a
+real one yet, and neither are Neo Geo Pocket, Neo Geo and Arcade games.
 
 ## Put it on a card
 
@@ -21,7 +21,34 @@ and Wi-Fi on a Mini Plus. The Mini, Mini Flip and A30 are not tried on a real on
 
 3. Copy games into `Roms`, eject the card, and switch the handheld on with it in.
 
-PlayStation games run better with your own BIOS file in `Bios`.
+## Games
+
+| Console | Folder in `Roms` | Files |
+|---|---|---|
+| Game Boy | `GB` | gb, zip, 7z |
+| Game Boy Color | `GBC` | gbc, gb, zip, 7z |
+| Game Boy Advance | `GBA` | gba, zip, 7z |
+| NES | `FC` | nes, unf, unif, zip, 7z |
+| Super Nintendo | `SFC` | sfc, smc, zip, 7z |
+| Genesis | `MD` | md, gen, smd, bin, zip, 7z |
+| Master System | `MS` | sms, zip, 7z |
+| Game Gear | `GG` | gg, zip, 7z |
+| PlayStation | `PS` | chd, pbp, cue, m3u |
+| Neo Geo Pocket and Color | `NGP` | ngp, ngc, zip, 7z |
+| Neo Geo | `NEOGEO` | zip, 7z |
+| Arcade | `ARCADE` | zip |
+
+Yinz comes with no games or BIOS files.
+
+- **PlayStation** games run better with your own BIOS file in `Bios`.
+- **Neo Geo** needs the console's BIOS, `neogeo.zip`, in `NEOGEO` beside the games. The games must be
+  a set for Final Burn Alpha 2012. The largest may not fit in the memory of a Mini.
+- **Arcade** games must be a set for MAME 2003-Plus. Sets for other versions of MAME, or for
+  FBNeo, often don't start. Later ones are slow on the Minis and the A30.
+- Keep the short names of Neo Geo and arcade files, such as `mslug.zip`: the emulators go by them.
+  The menu shows the real titles.
+
+If a game goes straight back to the menu, `Saves/Yinz/retroarch.log` says which files it missed.
 
 ## Buttons
 
@@ -80,12 +107,13 @@ devices. `crates/preview` shows them on a computer. `crates/device` is the handh
 screen, buttons, sound level, battery and Wi-Fi, `crates/send` is the page for sending games,
 and `crates/session` runs the menu and the games on it. `card/` is copied onto the card as it is. `assets/` holds the drawings
 (`icons.txt`), which console and app uses which (`systems.txt`, `apps.txt`), the
-colours (`palettes.json`) and the fonts.
+colours (`palettes.json`), the fonts, and the titles of Neo Geo and arcade games
+(`titles-*.txt`, made by `retroarch/titles.py`).
 
 ## On the card
 
     Roms/GB/Game.gb             games, one folder per console:
-                                GB GBC GBA FC SFC MD MS GG PS
+                                GB GBC GBA FC SFC MD MS GG PS NGP NEOGEO ARCADE
     Roms/GB/Imgs/Game.png       box art, .png or .jpg
     Apps/Name/launch.sh         an app; app.json beside it can hold "name" and "description"
     Bios/                       system files some consoles need
@@ -96,10 +124,12 @@ colours (`palettes.json`) and the fonts.
 
 Free to use and change, never to sell. The code is under the
 [PolyForm Noncommercial License](LICENSE), the drawings under
-[CC BY-NC-SA 4.0](LICENSE-artwork).
+[CC BY-NC-SA 4.0](LICENSE-artwork). Everything in `retroarch/` is different: it is built into
+RetroArch or builds it, so it is under the
+[GPL, version 3](https://www.gnu.org/licenses/gpl-3.0.html) or later, like RetroArch.
 
 - **RetroArch** and its cores (Gambatte, mGBA, FCEUmm, Snes9x, Genesis Plus GX, PCSX
-  ReARMed) are built from github.com/libretro, at the versions in
+  ReARMed, Beetle NGP, Final Burn Alpha 2012 for Neo Geo, MAME 2003-Plus) are built from github.com/libretro, at the versions in
   [versions.txt](retroarch/versions.txt). They are unchanged, except that RetroArch for the
   Minis and the A30 has our own drivers for their screen, sound and buttons, in `retroarch/mini`. Each keeps its own licence, in `Yinz/licences`
   on the card.

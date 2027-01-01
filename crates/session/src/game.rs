@@ -74,6 +74,9 @@ fn core(folder: &str) -> Option<&'static str> {
         "SFC" => "snes9x",
         "MD" | "MS" | "GG" => "genesis_plus_gx",
         "PS" => "pcsx_rearmed",
+        "NGP" => "mednafen_ngp",
+        "NEOGEO" => "fbalpha2012_neogeo",
+        "ARCADE" => "mame2003_plus",
         _ => return None,
     })
 }

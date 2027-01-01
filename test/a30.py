@@ -4,6 +4,7 @@ import os, shutil, threading, time
 
 import handheld
 from handheld import *
+from rom import add_new_consoles, try_new_consoles
 
 handheld.SIDEWAYS = True
 handheld.BUTTONS = "/dev/input/event3"
@@ -77,10 +78,29 @@ if len(set(menu[i:i + 3] for i in range(0, len(menu), 3))) < 3:
 press(1, 1)
 check_saved(game)
 
+# The consoles whose emulators came later.
+seen = []
+
+
+def quick(file):
+    game = start("play", CARD, file)
+    seen[:] = picture("a30-" + file.split("/")[0]),
+    if game.poll() is None:
+        press(1)
+        try:
+            game.wait(20)
+        except subprocess.TimeoutExpired:
+            fail("tapping Menu did not end " + file)
+    return seen[0]
+
+
+add_new_consoles(CARD)
+try_new_consoles(quick, lambda: open(CARD + "/Saves/Yinz/retroarch.log", errors="replace").read(), fail)
+
 # The power button is on a device of its own.
 open(CARD + "/Saves/Yinz/playing", "w").write("GB/Test.gb")
 game = start("session", CARD)
 open(POWER, "ab").write(struct.pack("<iiHHi", 0, 0, 1, 116, 1))
 wait_for("switching off", lambda: read("/tmp/off") == "off\n", 25)
 os.killpg(game.pid, 9)
-print("ok: starting, buttons, stick, picture, sound, volume, emulator menu, saving, switching off")
+print("ok: starting, buttons, stick, picture, sound, volume, emulator menu, saving, new consoles, switching off")

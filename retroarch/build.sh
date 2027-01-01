@@ -1,4 +1,5 @@
 #!/bin/sh
+# Copyright (C) 2026 Yinzer Tech. GPL version 3 or later, like RetroArch.
 # Build RetroArch and the cores into build/retroarch: arm64 for the Flip, arm32
 # for the Minis and the A30.
 #   retroarch/build.sh arm32         everything for the Minis

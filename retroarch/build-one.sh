@@ -1,4 +1,5 @@
 #!/bin/sh
+# Copyright (C) 2026 Yinzer Tech. GPL version 3 or later, like RetroArch.
 # Runs inside the container: fetch one entry of versions.txt and build it.
 set -eu
 name=$1
@@ -21,8 +22,10 @@ if [ "$bits" = arm32 ]; then
 	export CROSS_COMPILE=arm-linux-gnueabihf-
 	strip=${CROSS_COMPILE}strip
 	export CC="${CROSS_COMPILE}gcc" CXX="${CROSS_COMPILE}g++" AR="${CROSS_COMPILE}ar"
-	export CFLAGS="-mcpu=cortex-a7 -mfpu=neon-vfpv4 -mfloat-abi=hard -include /recipe/mini/older.h"
-	export CXXFLAGS="$CFLAGS" LDFLAGS="-static-libgcc -static-libstdc++"
+	cpu="-mcpu=cortex-a7 -mfpu=neon-vfpv4 -mfloat-abi=hard"
+	export CFLAGS="$cpu -include /recipe/mini/older.h"
+	# Some of a core is only compiled while linking, so that needs to know too.
+	export CXXFLAGS="$CFLAGS" LDFLAGS="$cpu -static-libgcc -static-libstdc++"
 fi
 
 if [ "$name" = RetroArch ] && [ "$bits" = arm32 ]; then
@@ -66,16 +69,21 @@ elif [ "$name" = mgba ]; then
 	$strip -o /out/cores/mgba_libretro.so out/mgba_libretro.so
 else
 	cd "$(dirname "$makefile")"
-	extra=
-	[ "$name" = pcsx_rearmed ] && extra="DYNAREC=ari64"
-	make -j5 -f "$(basename "$makefile")" platform=unix $extra
+	extra= platform=unix
+	case $name in
+	pcsx_rearmed) extra="DYNAREC=ari64" ;;
+	# These come with settings for exactly the processor in the Minis.
+	beetle-ngp-libretro | fbalpha2012_neogeo | mame2003-plus-libretro)
+		[ "$bits" = arm32 ] && platform=classic_armv7_a7 ;;
+	esac
+	make -j5 -f "$(basename "$makefile")" platform=$platform $extra
 	for so in *_libretro.so; do $strip -o "/out/cores/$so" "$so"; done
 fi
 
 # Their licences ask to be passed on with them.
 mkdir -p /out/licences
 cd "/src/$name"
-for file in COPYING Copying LICENSE LICENSE.txt license.txt LICENSE.md copyright; do
+for file in COPYING Copying LICENSE LICENSE.txt license.txt LICENSE.md copyright src/license.txt; do
 	if [ -f "$file" ]; then cp "$file" "/out/licences/$name.txt"; break; fi
 done
 [ -f "/out/licences/$name.txt" ]
