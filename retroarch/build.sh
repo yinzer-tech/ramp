@@ -11,7 +11,8 @@ case ${1:-} in arm64 | arm32) bits=$1; shift ;; *) echo "usage: retroarch/build.
 docker build -q -t "ramp-build-$bits" -f "retroarch/Dockerfile.$bits" retroarch >/dev/null
 out="$PWD/build/retroarch/$bits"
 mkdir -p "$out/cores" "$out/logs"
-names=${*:-$(grep -v '^#' retroarch/versions.txt | cut -d' ' -f1)}
+# Some are only for one of them, and say so at the end of their line.
+names=${*:-$(awk -v bits="$bits" '!/^#/ && ($4 == "" || $4 == bits) { print $1 }' retroarch/versions.txt)}
 
 build_one() {
 	docker run --rm --cpus 5 -v "ramp-src-$bits:/src" -v "$out:/out" \

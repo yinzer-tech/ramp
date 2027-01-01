@@ -9,9 +9,11 @@ card = zipfile.ZipFile(root / "build/ramp.zip")
 wrong = []
 CORES = {"gambatte", "mgba", "fceumm", "snes9x", "genesis_plus_gx", "pcsx_rearmed",
          "mednafen_ngp", "fbalpha2012_neogeo", "mame2003_plus"}
+# The Minis and the A30 are too slow for it.
+FLIP_ONLY = {"mupen64plus_next"}
 # Each folder's programs: 64 or 32 bits, and the number for that processor.
 KINDS = {"arm64": (2, 183), "arm32": (1, 40)}
-programs = {f"Yinz/{k}/{p}" for k in KINDS for p in ["yinz", "retroarch", *(f"cores/{c}_libretro.so" for c in CORES)]}
+programs = {f"Yinz/{k}/{p}" for k in KINDS for p in ["yinz", "retroarch", *(f"cores/{c}_libretro.so" for c in CORES | (FLIP_ONLY if k == "arm64" else set()))]}
 # The Minis' Wi-Fi driver is the one program we didn't build: only ever this one.
 DRIVER = "Yinz/mini/8188fu.ko"
 DRIVER_IS = "f8561a61db97c375a92e4f86d6fa665734c919e59311e2a9955a890d93eae628"
@@ -36,7 +38,7 @@ if found != programs:
     wrong.append(f"programs differ: {sorted(found ^ programs)}")
 names = set(card.namelist())
 licences = {f"Yinz/licences/{line.split()[0]}.txt" for line in (root / "retroarch/versions.txt").open() if line[0] != "#"}
-for need in {"miyoo355/app/MainUI", ".tmp_update/updater", "Yinz/start.sh", "Yinz/retroarch.cfg", "Yinz/flip.cfg", "Yinz/mini.cfg", DRIVER, "Yinz/licences/8188fu-LICENSE.txt", "Yinz/LICENSE"} | licences:
+for need in {"miyoo355/app/MainUI", ".tmp_update/updater", "Yinz/start.sh", "Yinz/retroarch.cfg", "Yinz/flip.cfg", "Yinz/mini.cfg", "Yinz/n64.opt", DRIVER, "Yinz/licences/8188fu-LICENSE.txt", "Yinz/LICENSE"} | licences:
     if need not in names:
         wrong.append(f"{need} is missing")
 if "Yinz/licences/8188fu-LICENSE.txt" in names and b"END OF TERMS AND CONDITIONS" not in card.read("Yinz/licences/8188fu-LICENSE.txt"):

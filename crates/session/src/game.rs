@@ -3,13 +3,13 @@
 use std::fs::{self, File};
 use std::io;
 use std::net::UdpSocket;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::time::{Duration, Instant};
 
 use device::Miyoo;
 use device::keys::Press;
-use ui::{Game, Level, Settings};
+use ui::{CONSOLES, Console, Game, Level, Settings};
 
 use crate::handheld::{Event, Handheld};
 use crate::power;
@@ -77,14 +77,38 @@ fn core(folder: &str) -> Option<&'static str> {
         "NGP" => "mednafen_ngp",
         "NEOGEO" => "fbalpha2012_neogeo",
         "ARCADE" => "mame2003_plus",
+        "N64" => "mupen64plus_next",
         _ => return None,
     })
+}
+
+/// The core for a console, if this handheld's programs have it.
+fn core_file(card: &Path, console: &Console) -> Option<PathBuf> {
+    let file = format!("cores/{}_libretro.so", core(console.folder)?);
+    Some(card.join("Yinz").join(Miyoo::programs()).join(file)).filter(|path| path.is_file())
+}
+
+/// The consoles this handheld can play. Nintendo 64 is only for the Flip.
+pub fn consoles(card: &Path) -> Vec<&'static Console> {
+    CONSOLES.iter().filter(|console| core_file(card, console).is_some()).collect()
+}
+
+/// Settings that make Nintendo 64 games quick enough. Only to start with: any
+/// made since in RetroArch's menu stay.
+fn n64_settings(card: &Path) -> io::Result<()> {
+    let folder = card.join("Saves/Yinz/cores/Mupen64Plus-Next");
+    let file = folder.join("Mupen64Plus-Next.opt");
+    if !file.exists() {
+        fs::create_dir_all(&folder)?;
+        fs::copy(card.join("Yinz/n64.opt"), file)?;
+    }
+    Ok(())
 }
 
 /// Play a game under Roms until it ends, Menu is tapped or it is switched off.
 pub fn play(card: &Path, file: &str) -> io::Result<Ended> {
     let game = Game::from_file(file).ok_or_else(|| io::Error::other(format!("{file} is not a game")))?;
-    let core = core(game.console.folder).ok_or_else(|| io::Error::other(format!("nothing plays {file}")))?;
+    let core = core_file(card, game.console).ok_or_else(|| io::Error::other(format!("nothing here plays {file}")))?;
     // So that a game which stops the handheld isn't started again and again.
     note(card, None);
     protect_save(card, &game);
@@ -93,6 +117,9 @@ pub fn play(card: &Path, file: &str) -> io::Result<Ended> {
         fs::create_dir_all(saves.join(name))?;
     }
     fs::create_dir_all(card.join("Bios"))?;
+    if game.console.folder == "N64" {
+        n64_settings(card)?;
+    }
     // Changes made in RetroArch's menu are kept here. Ours come on top.
     let config = saves.join("Yinz/retroarch.cfg");
     if !config.exists() {
@@ -109,7 +136,7 @@ pub fn play(card: &Path, file: &str) -> io::Result<Ended> {
         // Both, one after the other.
         .arg(format!("{0}/retroarch.cfg|{0}/{1}", yinz.display(), Miyoo::retroarch()))
         .arg("-L")
-        .arg(programs.join(format!("cores/{core}_libretro.so")))
+        .arg(core)
         .arg(card.join("Roms").join(file))
         // "~" in retroarch.cfg.
         .env("HOME", card)

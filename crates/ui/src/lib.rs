@@ -117,6 +117,8 @@ pub struct App {
     recents: Vec<Game>,
     favorites: Vec<Game>,
     systems: Vec<(&'static Console, Vec<Game>)>,
+    /// The consoles this handheld can play.
+    consoles: Vec<&'static Console>,
     apps: Vec<CardApp>,
     about: Vec<(String, String)>,
     /// Open screens, the visible one last. Never empty.
@@ -139,11 +141,13 @@ impl App {
             let files: Vec<String> = store::load(&card.join("Saves/Yinz").join(name));
             files.iter().filter_map(|f| Game::from_file(f)).collect()
         };
+        let consoles: Vec<_> = CONSOLES.iter().collect();
         Self {
             palette: theme::palette(&settings.theme),
             recents: games("recents.json"),
             favorites: games("favorites.json"),
-            systems: library::games(&card.join("Roms")),
+            systems: library::games(&card.join("Roms"), &consoles),
+            consoles,
             apps: library::apps(&card.join("Apps")),
             views: vec![View { screen: Screen::Home, cursor: 0, top: 0 }],
             card: card.to_owned(),
@@ -155,6 +159,12 @@ impl App {
             settings,
             about,
         }
+    }
+
+    /// For a handheld that can't play them all.
+    pub fn only_consoles(&mut self, consoles: Vec<&'static Console>) {
+        self.systems.retain(|(console, _)| consoles.contains(console));
+        self.consoles = consoles;
     }
 
     /// For a handheld without Wi-Fi: leave out what needs it.
@@ -258,7 +268,7 @@ impl App {
                     self.views.pop();
                 }
                 if screen == Screen::Send {
-                    self.systems = library::games(&self.card.join("Roms"));
+                    self.systems = library::games(&self.card.join("Roms"), &self.consoles);
                 }
             }
             Button::X if screen == Screen::Wifi => return self.forget_network(),

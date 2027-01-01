@@ -54,7 +54,7 @@ fn send(server: &Server, to: &str, name: &str, body: &[u8]) -> u16 {
 #[test]
 fn a_game_arrives_whole() {
     let card = Card::new();
-    let server = Server::start(&card.0, &[0]).unwrap();
+    let server = Server::start(&card.0, &[0], ui::CONSOLES.iter().collect()).unwrap();
     let game: Vec<u8> = (0..3_000_000u32).map(|n| (n * 7 + n / 256) as u8).collect();
     assert_eq!(send(&server, "GB", "Big%20Game.gb", &game), 200);
     assert_eq!(send(&server, "GB", "Big%20Game.png", b"art"), 200);
@@ -68,7 +68,7 @@ fn a_game_arrives_whole() {
 #[test]
 fn the_page_lists_the_consoles() {
     let card = Card::new();
-    let server = Server::start(&card.0, &[0]).unwrap();
+    let server = Server::start(&card.0, &[0], ui::CONSOLES.iter().collect()).unwrap();
     let (status, page) = ask(&server, "GET /", "", 0, b"");
     assert_eq!(status, 200);
     assert!(page.contains(r#"<option value="GB">Game Boy</option>"#) && !page.contains("{{"));
@@ -81,7 +81,7 @@ fn the_page_lists_the_consoles() {
 fn nothing_is_replaced_or_put_elsewhere() {
     let card = Card::new();
     fs::write(card.0.join("Roms/GB/old.gb"), "old").unwrap();
-    let server = Server::start(&card.0, &[0]).unwrap();
+    let server = Server::start(&card.0, &[0], ui::CONSOLES.iter().collect()).unwrap();
     assert_eq!(send(&server, "GB", "old.gb", &[1; 500_000]), 409);
     assert_eq!(ask(&server, "POST /room?to=GB&name=old.gb&size=5", server.code(), 0, b"").0, 409);
     assert_eq!(ask(&server, "POST /room?to=GB&name=new.gb&size=5", server.code(), 0, b"").0, 200);
@@ -95,7 +95,7 @@ fn nothing_is_replaced_or_put_elsewhere() {
 #[test]
 fn too_much_is_refused_before_it_is_sent() {
     let card = Card::new();
-    let server = Server::start(&card.0, &[0]).unwrap();
+    let server = Server::start(&card.0, &[0], ui::CONSOLES.iter().collect()).unwrap();
     let ask = |size: u64| ask(&server, &format!("POST /room?to=PS&name=a.chd&size={size}"), server.code(), 0, b"").0;
     assert_eq!(ask(1 << 32), 413);
     assert_eq!(ask(1000), 200);
@@ -108,7 +108,7 @@ fn too_much_is_refused_before_it_is_sent() {
 #[test]
 fn ten_wrong_codes_close_it() {
     let card = Card::new();
-    let server = Server::start(&card.0, &[0]).unwrap();
+    let server = Server::start(&card.0, &[0], ui::CONSOLES.iter().collect()).unwrap();
     let wrong = if server.code() == "000000" { "000001" } else { "000000" };
     for n in 1..=10 {
         let status = ask(&server, "POST /file?to=GB&name=a.gb", wrong, 1, b"x").0;
@@ -123,7 +123,7 @@ fn ten_wrong_codes_close_it() {
 fn a_dropped_connection_leaves_nothing() {
     let card = Card::new();
     fs::write(card.0.join("Roms/GB/.sending-1-1"), "from before").unwrap();
-    let server = Server::start(&card.0, &[0]).unwrap();
+    let server = Server::start(&card.0, &[0], ui::CONSOLES.iter().collect()).unwrap();
     assert!(card.files().is_empty(), "cleaned at the start");
     let (status, _) = ask(&server, "POST /file?to=GB&name=a.gb", server.code(), 1000, &[1; 500]);
     assert_eq!(status, 500);

@@ -15,6 +15,7 @@ use std::thread::{self, sleep};
 use std::time::{Duration, Instant};
 
 use http::{Reply, Request};
+use ui::Console;
 
 const PAGE: &str = include_str!("page.html");
 const WRONG_CODES: u32 = 10;
@@ -35,6 +36,7 @@ pub struct Progress {
 
 struct Shared {
     card: PathBuf,
+    consoles: Vec<&'static Console>,
     code: String,
     wrong: AtomicU32,
     connections: AtomicUsize,
@@ -52,8 +54,8 @@ pub struct Server {
 }
 
 impl Server {
-    /// Takes the first of the ports that is free.
-    pub fn start(card: &Path, ports: &[u16]) -> io::Result<Self> {
+    /// Takes the first of the ports that is free, and games for these consoles.
+    pub fn start(card: &Path, ports: &[u16], consoles: Vec<&'static Console>) -> io::Result<Self> {
         let mut listener = Err(io::Error::other("no port given"));
         for port in ports {
             listener = TcpListener::bind(("0.0.0.0", *port));
@@ -68,6 +70,7 @@ impl Server {
         place::clean(card);
         let shared = Arc::new(Shared {
             card: card.to_owned(),
+            consoles,
             code: code()?,
             wrong: AtomicU32::new(0),
             connections: AtomicUsize::new(0),
@@ -176,7 +179,7 @@ impl Shared {
 
     fn answer(&self, request: &Request, body: &mut dyn Read) -> Reply {
         match (request.method.as_str(), request.path.as_str()) {
-            ("GET", "/") => Reply::page(PAGE.replace("{{consoles}}", &place::options())),
+            ("GET", "/") => Reply::page(PAGE.replace("{{consoles}}", &place::options(&self.consoles))),
             ("POST", "/code") => self.check(request).err().unwrap_or(Reply::ok()),
             // Asked before each file, so that a big one isn't sent for nothing.
             ("POST", "/room") => {
@@ -211,7 +214,8 @@ impl Shared {
     fn room(&self, request: &Request, length: Option<u64>) -> Result<(PathBuf, u64), Reply> {
         let value = |name| request.value(name).ok_or_else(|| Reply::error(400, "Something is missing"));
         let length = length.ok_or_else(|| Reply::error(411, "No size given"))?;
-        let target = place::find(&self.card, &value("to")?, &value("name")?).map_err(|why| Reply::error(400, why))?;
+        let target = place::find(&self.card, &self.consoles, &value("to")?, &value("name")?)
+            .map_err(|why| Reply::error(400, why))?;
         if target.exists() {
             return Err(there());
         }

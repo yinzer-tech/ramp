@@ -1,6 +1,6 @@
 # What build.sh fetches from github.com/libretro: name, commit, and where the
 # makefile is. The first is RetroArch itself; the rest are cores. mGBA has no
-# makefile, so build-one.sh uses CMake for it.
+# makefile, so build-one.sh uses CMake for it. "arm64" is only for the Flip.
 RetroArch            69a4f0ea1e8aaf442ae4858f2e7f2b31a1776576
 gambatte-libretro    5ab5012179b54dd2f8c142f324d3e714c98cecac Makefile
 mgba                 0756cfb071bf1031b60777cfa02efa360a015c32
@@ -11,3 +11,4 @@ pcsx_rearmed         e18c57469424764a191275868fa292da5899cb42 Makefile.libretro
 beetle-ngp-libretro  a50d5ac288a81f2104ddf43195a4efdd15c72227 Makefile
 fbalpha2012_neogeo   e092097037d494c50d17c5144a2758d68538061b makefile.libretro
 mame2003-plus-libretro 4c63971edc35b79144fc685306be06c10e09d552 Makefile
+mupen64plus-libretro-nx 8623e490a8773fcb6c10f424cebbdb0ac44e88ea Makefile arm64

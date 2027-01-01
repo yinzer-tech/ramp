@@ -7,7 +7,7 @@ the handheld is back to stock. On screen it is called **Yinz**.
 For the Flip and Flip V2, Mini, Mini Plus, Mini Flip and A30.
 
 **Being tested.** It works on a Flip V2, Mini, Mini Plus and A30. The Mini Flip is not tried on a
-real one yet, and neither are Neo Geo Pocket, Neo Geo and Arcade games.
+real one yet, and neither are Neo Geo and Nintendo 64 games.
 
 ## Put it on a card
 
@@ -37,6 +37,7 @@ real one yet, and neither are Neo Geo Pocket, Neo Geo and Arcade games.
 | Neo Geo Pocket and Color | `NGP` | ngp, ngc, zip, 7z |
 | Neo Geo | `NEOGEO` | zip, 7z |
 | Arcade | `ARCADE` | zip |
+| Nintendo 64, on the Flip and Flip V2 only | `N64` | z64, n64, v64, zip, 7z |
 
 Yinz comes with no games or BIOS files.
 
@@ -45,6 +46,9 @@ Yinz comes with no games or BIOS files.
   a set for Final Burn Alpha 2012. The largest may not fit in the memory of a Mini.
 - **Arcade** games must be a set for MAME 2003-Plus. Sets for other versions of MAME, or for
   FBNeo, often don't start. Later ones are slow on the Minis and the A30.
+- **Nintendo 64** is too much for the Minis and the A30, so it isn't shown there. L2 is the Z button, the
+  right stick the C buttons. It starts with settings for speed; change them in RetroArch's own
+  menu, under Core Options.
 - Keep the short names of Neo Geo and arcade files, such as `mslug.zip`: the emulators go by them.
   The menu shows the real titles.
 
@@ -129,7 +133,7 @@ RetroArch or builds it, so it is under the
 [GPL, version 3](https://www.gnu.org/licenses/gpl-3.0.html) or later, like RetroArch.
 
 - **RetroArch** and its cores (Gambatte, mGBA, FCEUmm, Snes9x, Genesis Plus GX, PCSX
-  ReARMed, Beetle NGP, Final Burn Alpha 2012 for Neo Geo, MAME 2003-Plus) are built from github.com/libretro, at the versions in
+  ReARMed, Beetle NGP, Final Burn Alpha 2012 for Neo Geo, MAME 2003-Plus, Mupen64Plus-Next) are built from github.com/libretro, at the versions in
   [versions.txt](retroarch/versions.txt). They are unchanged, except that RetroArch for the
   Minis and the A30 has our own drivers for their screen, sound and buttons, in `retroarch/mini`. Each keeps its own licence, in `Yinz/licences`
   on the card.

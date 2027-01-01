@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 
 use ui::{Align, App, Button, Canvas, Color, Level, Network, Online, Pixmap, Sending, Standing, Status, THEMES};
 
-const GAMES: [(&str, &str, &[&str]); 12] = [
+const GAMES: [(&str, &str, &[&str]); 13] = [
     (
         "GB",
         "gb",
@@ -34,6 +34,7 @@ const GAMES: [(&str, &str, &[&str]); 12] = [
     ("NGP", "ngc", &["Card Table Kings"]),
     ("NEOGEO", "zip", &["Steel City Brawl"]),
     ("ARCADE", "zip", &["Coke Oven Run"]),
+    ("N64", "z64", &["Kennywood Racer"]),
 ];
 
 /// Fill `card` with empty games, drawn box art and two apps.
@@ -131,7 +132,7 @@ pub fn shots(work: &Path) -> std::io::Result<Vec<(String, Pixmap)>> {
             go(&mut app, &[Right, Right, A]);
             take(&app, "systems", &status, 0);
             let mut more = App::new(&card, about());
-            go(&mut more, &[Right, Right, A, Down, Down]);
+            go(&mut more, &[Right, Right, A, Down, Down, Down, Down]);
             take(&more, "systems last", &status, 0);
             go(&mut app, &[A, Down, X]);
             take(&app, "games", &status, 0);

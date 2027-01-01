@@ -4,7 +4,7 @@
 set -eu
 name=$1
 bits=$2
-read -r _ commit makefile <<EOF
+read -r _ commit makefile _ <<EOF
 $(grep "^$name " /recipe/versions.txt)
 EOF
 mkdir -p "/src/$name"
@@ -59,6 +59,14 @@ elif [ "$name" = RetroArch ]; then
 	# by itself. Without this RetroArch would need the library by name too.
 	# The keyboard library is only wanted because Debian's SDL brings it along.
 	sed -i '/HAVE_EGL/d; /HAVE_XKBCOMMON/d' config.h config.mk
+	# It asks for a version of OpenGL ES before SDL can hear it. Nintendo 64 needs
+	# version 3, so ask again. The others keep the one that SDL chooses.
+	sdl=gfx/drivers_context/sdl_gl_ctx.c
+	git checkout -q "$sdl"
+	sed -i 's/^static enum gfx_ctx_api sdl_api .*/&\nstatic unsigned sdl_major;/
+		s/^   sdl_api = api;/&\n   sdl_major = major;/
+		s/^      unsigned display .*video_monitor_index;/&\n      if (sdl_major == 3)\n         sdl_ctx_bind_api(data, sdl_api, 3, 0);/' "$sdl"
+	[ "$(grep -c sdl_major "$sdl")" = 3 ]
 	make -j5
 	strip -o /out/retroarch retroarch
 elif [ "$name" = mgba ]; then
@@ -72,6 +80,8 @@ else
 	extra= platform=unix
 	case $name in
 	pcsx_rearmed) extra="DYNAREC=ari64" ;;
+	# Draws with OpenGL ES 3, on the Flip's graphics chip.
+	mupen64plus-libretro-nx) platform=arm64_cortex_a53_gles3 ;;
 	# These come with settings for exactly the processor in the Minis.
 	beetle-ngp-libretro | fbalpha2012_neogeo | mame2003-plus-libretro)
 		[ "$bits" = arm32 ] && platform=classic_armv7_a7 ;;

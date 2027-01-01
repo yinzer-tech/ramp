@@ -98,6 +98,21 @@ fn short_names_get_titles() {
 }
 
 #[test]
+fn consoles_it_cannot_play_are_hidden() {
+    let card = Card::new(&["Roms/GB/a.gb", "Roms/N64/Kart.z64"]);
+    let mut app = card.app();
+    let folders = |app: &App| app.systems.iter().map(|(c, _)| c.folder).collect::<Vec<_>>();
+    assert_eq!(folders(&app), ["GB", "N64"]);
+    app.only_consoles(CONSOLES.iter().filter(|c| c.folder != "N64").collect());
+    assert_eq!(folders(&app), ["GB"]);
+    // Leaving Send Games looks for games again.
+    card.write("Roms/GBA/b.gba", "");
+    app.views.push(View { screen: Screen::Send, cursor: 0, top: 0 });
+    press(&mut app, &[B]);
+    assert_eq!(folders(&app), ["GB", "GBA"]);
+}
+
+#[test]
 fn playing_a_game_puts_it_first_in_recents() {
     let card = Card::new(&["Roms/GB/a.gb", "Roms/GB/b.gb"]);
     let mut app = card.app();
@@ -274,6 +289,7 @@ fn quick(card: &Card) -> App {
             favorites: Vec::new(),
             systems: systems.clone(),
             apps: apps.clone(),
+            consoles: CONSOLES.iter().collect(),
             about: Vec::new(),
             views: Vec::new(),
             moved_at: 0,

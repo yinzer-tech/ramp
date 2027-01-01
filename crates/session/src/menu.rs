@@ -8,6 +8,7 @@ use device::keys::{Key, Press};
 use device::{Miyoo, Screen};
 use ui::{Action, App, Button, Canvas, Level, Settings, Status, Watching};
 
+use crate::game;
 use crate::handheld::{Event, Handheld};
 use crate::network::{self, Network};
 use crate::power;
@@ -28,6 +29,7 @@ pub fn run(card: &Path, switcher: bool) -> Result<(), Box<dyn Error>> {
     let (width, height) = screen.size();
     let mut canvas = Canvas::new(width, height);
     let mut app = App::new(card, about());
+    app.only_consoles(game::consoles(card));
     if !Miyoo::has_wifi() {
         app.hide_wifi();
     }

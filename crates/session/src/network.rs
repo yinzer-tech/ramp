@@ -8,6 +8,8 @@ use device::wifi::{self, Saved};
 use send::Server;
 use ui::{Online, Sending, Standing, Watching};
 
+use crate::game;
+
 /// Between looks around for networks.
 const SCAN_MS: u64 = 10_000;
 /// Port 80 needs no number after the address.
@@ -46,8 +48,9 @@ impl Network {
 
     fn sending(&mut self) -> Online {
         if self.server.is_none() {
-            self.server =
-                Server::start(&self.card, &PORTS).inspect_err(|e| eprintln!("Can't start Send Games: {e}")).ok();
+            self.server = Server::start(&self.card, &PORTS, game::consoles(&self.card))
+                .inspect_err(|e| eprintln!("Can't start Send Games: {e}"))
+                .ok();
         }
         let Some(server) = &self.server else { return Online::default() };
         let progress = server.progress();

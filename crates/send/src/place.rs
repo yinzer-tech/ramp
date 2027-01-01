@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::{fs, io, mem};
 
-use ui::CONSOLES;
+use ui::{CONSOLES, Console};
 
 const BIOS: &str = "Bios";
 /// Left free for saves.
@@ -15,20 +15,20 @@ pub const SPARE: u64 = 64 * 1024 * 1024;
 const TEMP: &str = ".sending-";
 
 /// The page's list of places.
-pub fn options() -> String {
+pub fn options(consoles: &[&Console]) -> String {
     let mut out: String =
-        CONSOLES.iter().map(|c| format!("<option value=\"{}\">{}</option>", c.folder, c.name)).collect();
+        consoles.iter().map(|c| format!("<option value=\"{}\">{}</option>", c.folder, c.name)).collect();
     out += &format!("<option value=\"{BIOS}\">BIOS files</option>");
     out
 }
 
 /// The path for a file sent to `to`, a console's folder or Bios.
-pub fn find(card: &Path, to: &str, name: &str) -> Result<PathBuf, &'static str> {
+pub fn find(card: &Path, consoles: &[&Console], to: &str, name: &str) -> Result<PathBuf, &'static str> {
     let name = clean_name(name).ok_or("That name can't be used")?;
     if to == BIOS {
         return Ok(card.join(BIOS).join(name));
     }
-    let console = CONSOLES.iter().find(|c| c.folder == to).ok_or("No such console")?;
+    let console = consoles.iter().find(|c| c.folder == to).ok_or("No such console")?;
     let folder = card.join("Roms").join(console.folder);
     let extension = Path::new(&name).extension().and_then(|e| e.to_str()).unwrap_or_default().to_ascii_lowercase();
     match extension.as_str() {
@@ -102,7 +102,8 @@ mod tests {
 
     #[test]
     fn files_go_where_they_belong() {
-        let find = |to, name| find(Path::new("/card"), to, name).map(|p| p.to_string_lossy().into_owned());
+        let all: Vec<_> = CONSOLES.iter().collect();
+        let find = |to, name| find(Path::new("/card"), &all, to, name).map(|p| p.to_string_lossy().into_owned());
         let good = [
             ("GB", "Block Drop (USA).gb", "/card/Roms/GB/Block Drop (USA).gb"),
             ("GB", "Block Drop.PNG", "/card/Roms/GB/Imgs/Block Drop.png"),
@@ -113,6 +114,7 @@ mod tests {
             ("NGP", "Card Duel.ngc", "/card/Roms/NGP/Card Duel.ngc"),
             ("NEOGEO", "neogeo.zip", "/card/Roms/NEOGEO/neogeo.zip"),
             ("ARCADE", "pacman.zip", "/card/Roms/ARCADE/pacman.zip"),
+            ("N64", "Kart.z64", "/card/Roms/N64/Kart.z64"),
             ("Bios", "scph1001.bin", "/card/Bios/scph1001.bin"),
         ];
         for (to, name, want) in good {
@@ -125,5 +127,9 @@ mod tests {
         for to in ["", "..", "Imgs", "gb", "GB/..", "Yinz"] {
             assert!(find(to, "a.gb").is_err(), "{to}");
         }
+        // Where there is no Nintendo 64.
+        let fewer: Vec<_> = CONSOLES.iter().filter(|c| c.folder != "N64").collect();
+        assert!(super::find(Path::new("/card"), &fewer, "N64", "Kart.z64").is_err());
+        assert!(options(&all).contains("Nintendo 64") && !options(&fewer).contains("Nintendo 64"));
     }
 }
