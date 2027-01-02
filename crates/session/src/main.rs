@@ -33,11 +33,18 @@ fn main() -> std::process::ExitCode {
                 ExitCode::FAILURE
             }
         },
-        // Started by the others for as long as Wi-Fi is on.
+        // Started by the others for as long as Wi-Fi or Bluetooth is on.
         [_, "wifi", card] => match device::keeper::run(Path::new(card)) {
             Ok(()) => ExitCode::SUCCESS,
             Err(e) => {
                 eprintln!("Wi-Fi stopped: {e}");
+                ExitCode::FAILURE
+            }
+        },
+        [_, "bluetooth", card] => match device::btkeeper::run(Path::new(card)) {
+            Ok(()) => ExitCode::SUCCESS,
+            Err(e) => {
+                eprintln!("Bluetooth stopped: {e}");
                 ExitCode::FAILURE
             }
         },

@@ -81,7 +81,7 @@ pub fn run(card: &Path) -> ExitCode {
     Miyoo::set_brightness(settings.brightness);
     Miyoo::set_volume(settings.volume);
     // Off means cutting its power, which it has after every start.
-    network::switch(card, settings.wifi);
+    network::start(card, &settings);
     let me = env::current_exe().unwrap_or_else(|_| "/proc/self/exe".into());
     let mut crashes = 0;
     let mut next = game::unfinished(card).map(Next::Play);
@@ -105,7 +105,7 @@ pub fn run(card: &Path) -> ExitCode {
                     .status()
                     .map(|_| ()),
                 Next::Restart => {
-                    network::switch(card, false);
+                    network::stop(card);
                     return ExitCode::from(RESTART);
                 }
             };

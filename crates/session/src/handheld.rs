@@ -10,6 +10,8 @@ pub enum Event {
     Press(Press),
     /// Headphones went in or out: set the volume again.
     Headphones,
+    /// The same for Bluetooth ones: they came (true) or went (false).
+    Bluetooth(bool),
 }
 
 pub struct Handheld {
@@ -18,6 +20,7 @@ pub struct Handheld {
     controls: Controls,
     start: Instant,
     headphones: bool,
+    bluetooth: Option<String>,
     /// When a change of headphones is believed. The contacts bounce.
     settled_at: Option<u64>,
 }
@@ -31,6 +34,7 @@ impl Handheld {
             controls: Controls::new(Miyoo::has_volume_keys()),
             start: Instant::now(),
             headphones: Miyoo::headphones(),
+            bluetooth: Miyoo::bluetooth_headphones(),
             settled_at: None,
         })
     }
@@ -68,6 +72,12 @@ impl Handheld {
             self.headphones = !self.headphones;
             self.settled_at = None;
             events.push(Event::Headphones);
+        }
+        // Already settled by the time they are reported.
+        let bluetooth = Miyoo::bluetooth_headphones();
+        if bluetooth != self.bluetooth {
+            events.push(Event::Bluetooth(bluetooth.is_some()));
+            self.bluetooth = bluetooth;
         }
         Ok(events)
     }

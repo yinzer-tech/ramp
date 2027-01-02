@@ -7,6 +7,7 @@ use std::process::Command;
 use std::sync::OnceLock;
 
 use crate::a30::{A30, Buttons};
+use crate::bluetooth::Report;
 use crate::framebuffer::Framebuffer;
 use crate::keys::Key;
 use crate::mini::{self, Keys, Mini};
@@ -90,7 +91,7 @@ impl Miyoo {
 
     pub(crate) fn wifi_on(card: &Path) {
         match model() {
-            Model::Flip => Flip::wifi_power(true),
+            Model::Flip => Flip::wifi_on(),
             Model::Mini(_) => Mini::wifi_on(card),
             Model::A30 => wlan0("up"),
         }
@@ -98,7 +99,7 @@ impl Miyoo {
 
     pub(crate) fn wifi_off() {
         match model() {
-            Model::Flip => Flip::wifi_power(false),
+            Model::Flip => Flip::wifi_off(),
             Model::Mini(_) => Mini::wifi_off(),
             Model::A30 => wlan0("down"),
         }
@@ -106,8 +107,25 @@ impl Miyoo {
 
     pub(crate) fn unblock_wifi() {
         if matches!(model(), Model::Flip) {
-            Flip::unblock_wifi();
+            Flip::unblock("wlan");
         }
+    }
+
+    /// Only the Flip has a radio for it that is known to work.
+    pub fn has_bluetooth() -> bool {
+        matches!(model(), Model::Flip)
+    }
+
+    pub(crate) fn bluetooth_on() -> io::Result<()> {
+        Flip::bluetooth_on()
+    }
+
+    pub(crate) fn bluetooth_off() {
+        Flip::bluetooth_off();
+    }
+
+    pub(crate) fn bluetooth_works() -> io::Result<()> {
+        Flip::bluetooth_works()
     }
 
     /// The handheld's own.
@@ -134,6 +152,17 @@ impl Miyoo {
             Model::Mini(mini) => mini.headphones(),
             Model::A30 => false,
         }
+    }
+
+    /// The address of Bluetooth headphones that sound can go to. Where sound goes is
+    /// chosen when a game starts.
+    pub fn bluetooth_headphones() -> Option<String> {
+        Self::has_bluetooth().then(Report::read)?.headphones().map(str::to_owned)
+    }
+
+    /// Where a Bluetooth controller comes among the gamepads, if there is one.
+    pub fn controller() -> Option<usize> {
+        Self::has_bluetooth().then(|| input::other_pad(Flip::PAD))?
     }
 
     pub fn has_volume_keys() -> bool {

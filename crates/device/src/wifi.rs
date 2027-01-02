@@ -15,6 +15,8 @@ use std::{fs, str};
 /// In memory. The socket in it is wpa_supplicant's.
 const SOCKETS: &str = "/tmp/yinz/wpa";
 pub const INTERFACE: &str = "wlan0";
+/// The keeper of it, as in `yinz wifi CARD`.
+pub const NAME: &str = "wifi";
 
 /// A network on the card.
 #[derive(Clone, Debug, PartialEq)]

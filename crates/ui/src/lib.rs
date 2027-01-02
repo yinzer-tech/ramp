@@ -1,6 +1,7 @@
 //! Ramp's screens. `App` holds what is open and selected. The caller sends it
 //! button presses, carries out the `Action` it returns, and asks it to draw.
 
+mod bluetooth;
 mod canvas;
 mod library;
 mod online;
@@ -9,6 +10,7 @@ mod theme;
 
 use std::path::{Path, PathBuf};
 
+pub use bluetooth::{Device, DeviceKind, Link, Radio};
 pub use canvas::{Align, Canvas};
 pub use library::{CONSOLES, Console, Game};
 pub use online::{Network, Online, Sending, Standing, Update, Watching};
@@ -61,6 +63,10 @@ pub enum Action {
         password: Option<String>,
     },
     Forget(Vec<u8>),
+    /// For a Bluetooth device with this address. Connecting pairs it if needed.
+    Connect(String),
+    Disconnect(String),
+    Unpair(String),
     /// Get the new version, or look for one again.
     Update,
     PowerOff,
@@ -90,6 +96,7 @@ enum Screen {
     Send,
     Settings,
     Wifi,
+    Bluetooth,
     Keyboard,
     Update,
     About,
@@ -103,8 +110,17 @@ const HOME: [(&str, &str, Screen); 5] = [
     ("Settings", "home-setting", Screen::Settings),
 ];
 
-const SETTINGS: [&str; 8] =
-    ["Volume", "Brightness", "Theme", "Wi-Fi", "Time Zone", "Check for Updates", "About This Device", "Power Off"];
+const SETTINGS: [&str; 9] = [
+    "Volume",
+    "Brightness",
+    "Theme",
+    "Wi-Fi",
+    "Bluetooth",
+    "Time Zone",
+    "Check for Updates",
+    "About This Device",
+    "Power Off",
+];
 
 #[derive(Deserialize, Serialize)]
 struct View {
@@ -177,6 +193,11 @@ impl App {
         self.apps.retain(|a| !a.folder.as_os_str().is_empty());
     }
 
+    /// For a handheld without Bluetooth.
+    pub fn hide_bluetooth(&mut self) {
+        self.rows.retain(|r| *r != "Bluetooth");
+    }
+
     pub fn settings(&self) -> &Settings {
         &self.settings
     }
@@ -240,6 +261,8 @@ impl App {
             Screen::About => self.about.len(),
             Screen::Wifi if self.settings.wifi => 1 + self.online.networks.len(),
             Screen::Wifi => 1,
+            Screen::Bluetooth if self.settings.bluetooth => 1 + self.online.devices.len(),
+            Screen::Bluetooth => 1,
             Screen::Keyboard => online::KEYS,
             Screen::Send | Screen::Update => 0,
         }
@@ -256,6 +279,7 @@ impl App {
             Screen::Apps => "Apps",
             Screen::Settings => "Settings",
             Screen::Wifi | Screen::Keyboard => "Wi-Fi",
+            Screen::Bluetooth => "Bluetooth",
             Screen::Send => "Send Games",
             Screen::Update => "Updates",
             Screen::About => "About This Device",
@@ -280,6 +304,7 @@ impl App {
                 }
             }
             Button::X if screen == Screen::Wifi => return self.forget_network(),
+            Button::X if screen == Screen::Bluetooth => return self.unpair_device(),
             Button::X if screen == Screen::Keyboard => self.delete_key(),
             Button::X => {
                 if let Some(game) = self.games(screen).get(cursor).cloned() {
@@ -320,6 +345,7 @@ impl App {
             Screen::Settings => match self.rows[cursor] {
                 "Theme" | "Time Zone" => return self.adjust(cursor, true),
                 "Wi-Fi" => Screen::Wifi,
+                "Bluetooth" => Screen::Bluetooth,
                 "Check for Updates" => {
                     self.online = Online::default();
                     Screen::Update
@@ -329,6 +355,7 @@ impl App {
                 _ => return None,
             },
             Screen::Wifi => return self.open_network(),
+            Screen::Bluetooth => return self.open_device(),
             Screen::Keyboard => return self.type_key(cursor),
             Screen::Update => {
                 let asks = matches!(self.online.update, Update::Found { .. } | Update::Failed(..));
@@ -452,6 +479,7 @@ impl App {
             Screen::Apps => self.draw_apps(c, ms),
             Screen::Send => self.draw_send(c),
             Screen::Wifi => self.draw_wifi(c, ms),
+            Screen::Bluetooth => self.draw_bluetooth(c, ms),
             Screen::Keyboard => self.draw_keyboard(c),
             Screen::Update => self.draw_update(c),
             Screen::Settings | Screen::About => self.draw_settings(c),
@@ -477,7 +505,9 @@ impl App {
             x += 30.0 + c.measure(word, 18.0) + 16.0;
         }
         let count = self.count(screen);
-        if count > 0 && !matches!(screen, Screen::Home | Screen::About | Screen::Wifi | Screen::Keyboard) {
+        if count > 0
+            && !matches!(screen, Screen::Home | Screen::About | Screen::Wifi | Screen::Bluetooth | Screen::Keyboard)
+        {
             let total = format!("/{count}");
             let right = c.width - MARGIN;
             c.text(&total, right, 450.0, 18.0, p.muted, Align::Right);
@@ -498,6 +528,9 @@ impl App {
         if matches!(screen, Screen::Wifi | Screen::Keyboard | Screen::Send | Screen::Update) {
             return self.online_hints();
         }
+        if screen == Screen::Bluetooth {
+            return self.bluetooth_hints();
+        }
         let a = match screen {
             Screen::Home => "Open",
             _ if self.count(screen) == 0 => "",
@@ -505,7 +538,7 @@ impl App {
             Screen::Recents | Screen::Switcher | Screen::Favorites | Screen::Games(_) => "Play",
             Screen::Settings => match self.rows[cursor] {
                 "Theme" | "Time Zone" => "Change",
-                "Wi-Fi" | "Check for Updates" | "About This Device" => "Open",
+                "Wi-Fi" | "Bluetooth" | "Check for Updates" | "About This Device" => "Open",
                 "Power Off" => "Turn Off",
                 _ => "",
             },
@@ -694,15 +727,9 @@ impl App {
                 "Brightness" => self.settings.brightness.to_string(),
                 "Theme" => self.settings.theme.clone(),
                 "Time Zone" => self.settings.time_zone.clone(),
-                "Wi-Fi" => {
-                    c.text(
-                        if self.settings.wifi { "On" } else { "Off" },
-                        right - 25.0,
-                        middle,
-                        22.0,
-                        color,
-                        Align::Right,
-                    );
+                "Wi-Fi" | "Bluetooth" => {
+                    let on = if *name == "Wi-Fi" { self.settings.wifi } else { self.settings.bluetooth };
+                    c.text(if on { "On" } else { "Off" }, right - 25.0, middle, 22.0, color, Align::Right);
                     continue;
                 }
                 _ => continue,

@@ -8,6 +8,7 @@ use std::process::{Child, Command, Stdio};
 use std::time::{Duration, Instant};
 
 use device::Miyoo;
+use device::bluetooth::SOUND_SETTINGS;
 use device::keys::Press;
 use ui::{CONSOLES, Console, Game, Level, Settings};
 
@@ -131,6 +132,18 @@ pub fn play(card: &Path, file: &str) -> io::Result<Ended> {
         }
         _ => {}
     }
+    // A Bluetooth controller plays instead of the handheld's own buttons.
+    if let Some(number) = Miyoo::controller() {
+        let config = "/tmp/yinz/controller.cfg";
+        fs::write(config, format!("input_player1_joypad_index = \"{number}\"\n"))?;
+        configs += &format!("|{config}");
+    }
+    let settings = Settings::load(card);
+    let wireless = Miyoo::bluetooth_headphones().is_some();
+    if wireless {
+        // They may have connected since the menu set it, and start out loud.
+        Miyoo::set_volume(settings.volume);
+    }
     // Changes made in RetroArch's menu are kept here. Ours come on top.
     let config = saves.join("Yinz/retroarch.cfg");
     if !config.exists() {
@@ -156,14 +169,15 @@ pub fn play(card: &Path, file: &str) -> io::Result<Ended> {
         .env("LD_LIBRARY_PATH", Miyoo::libraries())
         .env("SDL_VIDEODRIVER", "KMSDRM")
         .envs(Miyoo::stick().map(|port| ("YINZ_STICK", port)))
+        .envs(wireless.then_some(SOUND_SETTINGS))
         // Some cartridges have a clock.
-        .env("TZ", Settings::load(card).tz())
+        .env("TZ", settings.tz())
         .current_dir(card)
         .stdin(Stdio::null())
         .stdout(log.try_clone()?)
         .stderr(log)
         .spawn()?;
-    let result = watch(card, file, &mut child, patience);
+    let result = watch(card, file, &mut child, patience, wireless);
     if result.is_err() {
         let _ = child.kill();
     }
@@ -180,7 +194,7 @@ fn signal(child: &Child, signal: libc::c_int) {
 }
 
 /// Look after the buttons until the game ends.
-fn watch(card: &Path, file: &str, child: &mut Child, patience: Duration) -> io::Result<Ended> {
+fn watch(card: &Path, file: &str, child: &mut Child, patience: Duration, wireless: bool) -> io::Result<Ended> {
     let mut handheld = Handheld::open(true)?;
     let mut settings = Settings::load(card);
     let mut noted = false;
@@ -229,6 +243,15 @@ fn watch(card: &Path, file: &str, child: &mut Child, patience: Duration) -> io::
                     }
                 }
                 Event::Headphones => Miyoo::set_volume(settings.volume),
+                // RetroArch chooses where sound goes when it starts.
+                Event::Bluetooth(came) => {
+                    Miyoo::set_volume(settings.volume);
+                    if came {
+                        send("SHOW_MSG Headphones are ready. Press Menu, then A, to hear the game in them");
+                    } else if wireless {
+                        send("SHOW_MSG Headphones are gone. Press Menu, then A, for the speaker");
+                    }
+                }
             }
         }
         let ms = handheld.ms();

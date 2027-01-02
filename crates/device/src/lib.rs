@@ -1,12 +1,15 @@
 //! What the menu and the session need from a handheld: a screen, buttons,
-//! sound level, backlight, battery and Wi-Fi. For the Flip, the Mini family and the A30.
+//! sound level, backlight, battery, Wi-Fi and Bluetooth. For the Flip, the Mini family and the A30.
 
+pub mod bluetooth;
 pub mod clock;
 pub mod keys;
 pub mod wifi;
 
 #[cfg(target_os = "linux")]
 mod a30;
+#[cfg(target_os = "linux")]
+pub mod btkeeper;
 #[cfg(target_os = "linux")]
 mod flip;
 #[cfg(target_os = "linux")]

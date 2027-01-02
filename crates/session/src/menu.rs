@@ -5,7 +5,7 @@ use std::path::Path;
 use std::{env, fs, mem, ptr};
 
 use device::keys::{Key, Press};
-use device::{Miyoo, Screen};
+use device::{Miyoo, Screen, btkeeper};
 use ui::{Action, App, Button, Canvas, Level, Settings, Status, Update, Watching};
 
 use crate::game;
@@ -35,6 +35,9 @@ pub fn run(card: &Path, switcher: bool) -> Result<(), Box<dyn Error>> {
     if !Miyoo::has_wifi() {
         app.hide_wifi();
     }
+    if !Miyoo::has_bluetooth() {
+        app.hide_bluetooth();
+    }
     if switcher {
         app.open_switcher();
     } else if let Ok(place) = fs::read_to_string(PLACE) {
@@ -50,7 +53,7 @@ pub fn run(card: &Path, switcher: bool) -> Result<(), Box<dyn Error>> {
     // After the first picture, because the gamepad may take a moment to appear.
     let mut handheld = Handheld::open(false)?;
     let mut network = Network::new(card);
-    let mut wifi = app.settings().wifi;
+    let (mut wifi, mut bluetooth) = (app.settings().wifi, app.settings().bluetooth);
     let mut online_at = 0;
     let mut watched = Watching::Nothing;
     let mut works = false;
@@ -80,7 +83,7 @@ pub fn run(card: &Path, switcher: bool) -> Result<(), Box<dyn Error>> {
                 }
                 Event::Press(Press::PowerOff) => Some(Action::PowerOff),
                 Event::Press(Press::MenuTap | Press::MenuHold) => None,
-                Event::Headphones => {
+                Event::Headphones | Event::Bluetooth(_) => {
                     Miyoo::set_volume(app.settings().volume);
                     None
                 }
@@ -98,7 +101,14 @@ pub fn run(card: &Path, switcher: bool) -> Result<(), Box<dyn Error>> {
                         wifi = settings.wifi;
                         network::switch(card, wifi);
                     }
+                    if settings.bluetooth != bluetooth {
+                        bluetooth = settings.bluetooth;
+                        network::switch_bluetooth(card, bluetooth);
+                    }
                 }
+                Some(Action::Connect(address)) => btkeeper::connect(&address),
+                Some(Action::Disconnect(address)) => btkeeper::disconnect(&address),
+                Some(Action::Unpair(address)) => btkeeper::forget(&address),
                 Some(Action::Join { ssid, password }) => network.join(ssid, password),
                 Some(Action::Forget(ssid)) => network.forget(&ssid),
                 Some(Action::Update) => network.update(),

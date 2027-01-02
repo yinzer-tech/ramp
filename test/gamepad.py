@@ -4,7 +4,7 @@ import fcntl, os, struct, time
 
 
 class Pad:
-    def __init__(self):
+    def __init__(self, name=b"MIYOO Player1"):
         self.fd = os.open("/dev/uinput", os.O_WRONLY)
         for kind in (1, 3):
             fcntl.ioctl(self.fd, 0x40045564, kind)
@@ -15,7 +15,7 @@ class Pad:
             fcntl.ioctl(self.fd, 0x40045567, axis)
             high[axis] = 255 if axis in (2, 5) else 1 if axis > 5 else 32767
             low[axis] = 0 if axis in (2, 5) else -high[axis]
-        ids = struct.pack("80sHHHHI", b"MIYOO Player1", 3, 0x045E, 0x028E, 0x0110, 0)
+        ids = struct.pack("80sHHHHI", name, 3, 0x045E, 0x028E, 0x0110, 0)
         os.write(self.fd, ids + struct.pack("256i", *high, *low, *([0] * 128)))
         fcntl.ioctl(self.fd, 0x5501)
         # Nothing in a container makes the device file, so make it here.

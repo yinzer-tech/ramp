@@ -1,7 +1,9 @@
 #!/bin/sh
-# The build container with a few more tools, for test/wifi, test/send, test/update and test/n64.
+# The build container with a few more tools, for test/wifi, test/send, test/update, test/n64 and
+# test/bluetooth.
 docker build -q -t ramp-test - > /dev/null <<'D'
 FROM ramp-build-arm64
 RUN apt-get update && apt-get install -y --no-install-recommends \
-	wpasupplicant udhcpc udhcpd net-tools iproute2 psmisc procps dosfstools xvfb strace
+	wpasupplicant udhcpc udhcpd net-tools iproute2 psmisc procps dosfstools xvfb strace \
+	bluez dbus python3-dbus python3-gi alsa-utils
 D

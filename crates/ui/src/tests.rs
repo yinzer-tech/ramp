@@ -428,7 +428,7 @@ fn time_zones_are_kept() {
     let card = Card::new(&[]);
     let mut app = card.app();
     assert_eq!(app.settings().tz(), "EST5EDT,M3.2.0,M11.1.0");
-    press(&mut app, &[Left, A, Down, Down, Down, Down, Left]);
+    press(&mut app, &[Left, A, Down, Down, Down, Down, Down, Left]);
     assert_eq!(app.settings().time_zone, "US Central");
     assert_eq!(Settings::load(&card.0), *app.settings());
 }
@@ -442,4 +442,40 @@ fn without_wifi() {
     // The rows after it still do what they say.
     press(&mut app, &[Button::Left, Button::A, Button::Up]);
     assert_eq!(app.press(Button::A, 0), Some(Action::PowerOff));
+}
+
+#[test]
+fn bluetooth_devices() {
+    let card = Card::new(&[]);
+    let mut app = card.app();
+    press(&mut app, &[Left, A, Down, Down, Down, Down, A]);
+    assert!(app.view().screen == Screen::Bluetooth);
+    assert_eq!(app.watching(), Watching::Nothing, "it is off");
+    let Some(Action::Apply(settings)) = press(&mut app, &[A]) else { panic!("not turned on") };
+    assert!(settings.bluetooth && !settings.wifi && Settings::load(&card.0).bluetooth);
+    assert_eq!(app.watching(), Watching::Devices);
+    let device = |name: &str, link| Device { address: name.into(), name: name.into(), kind: DeviceKind::Unknown, link };
+    let [buds, pad, new, busy] = [
+        device("buds", Link::Connected),
+        device("pad", Link::Saved),
+        device("new", Link::New),
+        device("busy", Link::Connecting),
+    ];
+    let with = |devices: &[Device]| Online { radio: Radio::On, devices: devices.to_vec(), ..Online::default() };
+    app.set_online(with(&[buds.clone(), pad.clone(), new.clone(), busy]));
+    assert_eq!(press(&mut app, &[Down, A]), Some(Action::Disconnect("buds".into())));
+    assert_eq!(press(&mut app, &[X]), Some(Action::Unpair("buds".into())));
+    assert_eq!(press(&mut app, &[Down, A]), Some(Action::Connect("pad".into())));
+    assert_eq!(press(&mut app, &[Down, A]), Some(Action::Connect("new".into())));
+    assert_eq!(press(&mut app, &[X]), None, "nothing to forget");
+    assert_eq!((press(&mut app, &[Down, A]), press(&mut app, &[X])), (None, None), "it is busy");
+    // The selection follows a device that moves.
+    press(&mut app, &[Up]);
+    app.set_online(with(&[new, buds, pad]));
+    assert_eq!(app.view().cursor, 1);
+    press(&mut app, &[Up, A]);
+    assert_eq!((app.count(Screen::Bluetooth), app.watching()), (1, Watching::Nothing));
+    let mut other = card.app();
+    other.hide_bluetooth();
+    assert!(!other.rows.contains(&"Bluetooth") && other.rows.contains(&"Wi-Fi"));
 }

@@ -96,6 +96,24 @@ Passwords are kept readable in `Saves/Yinz/wifi.conf` on the card, because Ramp 
 to the handheld itself. Anyone holding the card can read them. Networks that need WPA3, a user
 name, or that hide their name are not supported.
 
+## Bluetooth
+
+For the Flip and Flip V2. Not tested on a real one yet.
+
+Turn it on in Settings, put the headphones or controller in pairing mode, and press A on it in
+the list. From then on it connects by itself. X forgets it. Like Wi-Fi, it uses the battery, and
+the two share one chip, whose power is cut only when both are off.
+
+- **Headphones:** the volume keys change their volume. Where sound goes is chosen when a game
+  starts, so if they connect or go away during one, press Menu, then A, to carry on with the sound in the
+  right place. Sound arrives a little late, and can stutter while Wi-Fi is on.
+- **Controllers:** while one is connected when a game starts, it plays instead of the Flip's own
+  buttons, whose Menu, volume and power buttons still work. Whether a controller works at all
+  depends on the Flip's own system.
+
+What is paired is kept in `Saves/Yinz/bluetooth.conf` on the card. Anyone holding the card can read
+the keys in it.
+
 ## Updates
 
 For all but the Mini, which has no Wi-Fi. Settings, then Check for Updates, looks for a newer
@@ -113,7 +131,7 @@ nobody has audited yet. Names are looked up at 1.1.1.1 or 8.8.8.8.
 ## If something goes wrong
 
 `Saves/Yinz/log.txt` and `Saves/Yinz/retroarch.log` say what
-happened, and `Saves/Yinz/wifi.log` about Wi-Fi. If the menu fails three times in a row, the handheld's own menu opens if it
+happened, and `Saves/Yinz/wifi.log` about Wi-Fi. `log.txt` also covers Bluetooth. If the menu fails three times in a row, the handheld's own menu opens if it
 can be found, and otherwise the handheld switches off.
 
 ## Work on it
@@ -129,7 +147,7 @@ can be found, and otherwise the handheld switches off.
 
 `crates/ui` holds the screens and draws them into memory; it knows nothing about
 devices. `crates/preview` shows them on a computer. `crates/device` is the handheld's
-screen, buttons, sound level, battery and Wi-Fi, `crates/send` is the page for sending games,
+screen, buttons, sound level, battery, Wi-Fi and Bluetooth, `crates/send` is the page for sending games,
 `crates/update` fetches new versions and puts them on the card, and `crates/session` runs the menu and the games on it. `card/` is copied onto the card as it is. `assets/` holds the drawings
 (`icons.txt`), which console and app uses which (`systems.txt`, `apps.txt`), the
 colours (`palettes.json`), the fonts, and the titles of Neo Geo and arcade games
@@ -143,7 +161,7 @@ colours (`palettes.json`), the fonts, and the titles of Neo Geo and arcade games
     Apps/Name/launch.sh         an app; app.json beside it can hold "name" and "description"
     Bios/                       system files some consoles need
     Saves/Games, Saves/States   what games save, and where you left off
-    Saves/Yinz/                 settings, networks, recents, favorites and logs
+    Saves/Yinz/                 settings, networks, paired devices, recents, favorites and logs
 
 ## Licence and credits
 

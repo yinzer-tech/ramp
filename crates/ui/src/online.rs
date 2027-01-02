@@ -80,6 +80,9 @@ pub struct Online {
     /// The one arriving now, in percent.
     pub arriving: Option<(String, u8)>,
     pub update: Update,
+    pub radio: Radio,
+    /// Bluetooth ones.
+    pub devices: Vec<Device>,
 }
 
 /// What `Online` is needed for.
@@ -89,6 +92,7 @@ pub enum Watching {
     Networks,
     Sending,
     Update,
+    Devices,
 }
 
 /// A password being typed.
@@ -118,6 +122,7 @@ impl App {
     pub fn watching(&self) -> Watching {
         match self.view().screen {
             Screen::Wifi | Screen::Keyboard if self.settings.wifi => Watching::Networks,
+            Screen::Bluetooth if self.settings.bluetooth => Watching::Devices,
             Screen::Send => Watching::Sending,
             Screen::Update if self.settings.wifi => Watching::Update,
             _ => Watching::Nothing,
@@ -129,11 +134,17 @@ impl App {
         if self.online == online {
             return false;
         }
-        let selected = self.view().cursor.checked_sub(1).and_then(|n| self.online.networks.get(n)).cloned();
+        let n = self.view().cursor.checked_sub(1);
+        let network = n.and_then(|n| self.online.networks.get(n)).map(|n| n.ssid.clone());
+        let device = n.and_then(|n| self.online.devices.get(n)).map(|d| d.address.clone());
         self.online = online;
-        if self.view().screen == Screen::Wifi {
-            // The list changes order all the time; stay on the same network.
-            let at = selected.and_then(|s| self.online.networks.iter().position(|n| n.ssid == s.ssid));
+        if matches!(self.view().screen, Screen::Wifi | Screen::Bluetooth) {
+            // The list changes order all the time; stay on the same one.
+            let at = if self.view().screen == Screen::Wifi {
+                network.and_then(|ssid| self.online.networks.iter().position(|n| n.ssid == ssid))
+            } else {
+                device.and_then(|address| self.online.devices.iter().position(|d| d.address == address))
+            };
             if let Some(at) = at {
                 self.views.last_mut().expect("a screen is always open").cursor = at + 1;
             }

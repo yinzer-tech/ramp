@@ -4,7 +4,8 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use ui::{
-    Align, App, Button, Canvas, Color, Level, Network, Online, Pixmap, Sending, Standing, Status, THEMES, Update,
+    Align, App, Button, Canvas, Color, Device, DeviceKind, Level, Link, Network, Online, Pixmap, Radio, Sending,
+    Standing, Status, THEMES, Update,
 };
 
 const GAMES: [(&str, &str, &[&str]); 14] = [
@@ -86,6 +87,7 @@ pub fn about() -> Vec<(String, String)> {
 pub fn online() -> Online {
     let network =
         |name: &str, locked, standing| Network { ssid: name.as_bytes().to_vec(), name: name.into(), locked, standing };
+    let device = |name: &str, kind, link| Device { address: name.into(), name: name.into(), kind, link };
     Online {
         networks: vec![
             network("Three Rivers", true, Standing::Joined),
@@ -100,6 +102,15 @@ pub fn online() -> Online {
         received: 3,
         arriving: Some(("Three Rivers Racing (USA, Europe) (Rev 1).gb".into(), 40)),
         update: Update::Waiting,
+        radio: Radio::On,
+        devices: vec![
+            device("Steel City Buds", DeviceKind::Headphones, Link::Connected),
+            device("Game Pad Pro", DeviceKind::Controller, Link::Connecting),
+            device("Kitchen Speaker", DeviceKind::Headphones, Link::Saved),
+            device("Old Headphones With a Very Long Name From Somewhere", DeviceKind::Headphones, Link::Failed),
+            device("Polish Hill Pad", DeviceKind::Controller, Link::New),
+            device("Thing ☎ café", DeviceKind::Unknown, Link::New),
+        ],
     }
 }
 
@@ -163,7 +174,16 @@ pub fn shots(work: &Path) -> std::io::Result<Vec<(String, Pixmap)>> {
             take(&app, "keyboard", &status, 0);
             go(&mut app, &[Right, Right, A, Down, A, A, Down, A, Up, Up, Up, A, Right, A, A, A, A, A, A, A]);
             take(&app, "keyboard typed", &status, 0);
-            go(&mut app, &[B, B, Down, Down, Down, A]);
+            go(&mut app, &[B, B, Down, A]);
+            take(&app, "bluetooth off", &status, 0);
+            go(&mut app, &[A]);
+            take(&app, "bluetooth starting", &status, 0);
+            app.set_online(Online { radio: Radio::Failed, ..Online::default() });
+            take(&app, "bluetooth failed", &status, 0);
+            app.set_online(online());
+            go(&mut app, &[Down]);
+            take(&app, "bluetooth", &status, 0);
+            go(&mut app, &[B, Down, Down, Down, A]);
             take(&app, "about", &status, 0);
             app.step_level(Level::Volume, true, 0);
             take(&app, "volume", &status, 0);

@@ -51,6 +51,7 @@ pub struct Settings {
     /// 1 to 10.
     pub brightness: u8,
     pub wifi: bool,
+    pub bluetooth: bool,
     /// A name from `TIME_ZONES`.
     pub time_zone: String,
 }
@@ -62,6 +63,7 @@ impl Default for Settings {
             volume: 10,
             brightness: 7,
             wifi: false,
+            bluetooth: false,
             time_zone: "US Eastern".into(),
         }
     }

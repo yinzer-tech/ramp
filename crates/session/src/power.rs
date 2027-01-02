@@ -16,8 +16,8 @@ use crate::network;
 pub fn sleep(card: &Path, settings: &Settings) -> bool {
     // The battery may run out before it wakes.
     sync();
-    if settings.wifi {
-        network::switch(card, false);
+    if settings.wifi || settings.bluetooth {
+        network::stop(card);
     }
     println!("Sleeping");
     // Anything may wake it, a charger for one. With the lid closed it goes back.
@@ -37,8 +37,8 @@ pub fn sleep(card: &Path, settings: &Settings) -> bool {
     // The sound chip forgets these.
     Miyoo::set_volume(settings.volume);
     Miyoo::set_brightness(settings.brightness);
-    if settings.wifi {
-        network::switch(card, true);
+    if settings.wifi || settings.bluetooth {
+        network::start(card, settings);
     }
     true
 }

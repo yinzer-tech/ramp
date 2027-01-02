@@ -1,12 +1,12 @@
-//! Wi-Fi and Send Games for the menu: what its screens show, and what they ask for.
+//! Wi-Fi, Bluetooth and Send Games for the menu: what its screens show, and what they ask for.
 
 use std::path::{Path, PathBuf};
 
-use device::Miyoo;
-use device::keeper;
+use device::bluetooth::{self, Report};
 use device::wifi::{self, Saved};
+use device::{Miyoo, btkeeper, keeper};
 use send::Server;
-use ui::{Online, Sending, Standing, Watching};
+use ui::{DeviceKind, Link, Online, Radio, Sending, Settings, Standing, Watching};
 
 use crate::game;
 use crate::updater::Updater;
@@ -46,6 +46,16 @@ impl Network {
                 }
                 let networks = wifi::networks(&wifi::load(&self.card), &link);
                 Online { networks: networks.into_iter().map(shown).collect(), ..Online::default() }
+            }
+            Watching::Devices => {
+                btkeeper::look();
+                let report = Report::read();
+                let radio = match report.radio {
+                    bluetooth::Radio::Starting => Radio::Starting,
+                    bluetooth::Radio::On => Radio::On,
+                    bluetooth::Radio::Failed => Radio::Failed,
+                };
+                Online { radio, devices: report.devices.into_iter().map(device).collect(), ..Online::default() }
             }
             Watching::Sending => self.sending(),
             Watching::Update => {
@@ -129,6 +139,46 @@ pub fn switch(card: &Path, on: bool) {
         return;
     }
     if on { keeper::start(card) } else { keeper::stop() }
+}
+
+/// Turn Bluetooth on or off, where there is any.
+pub fn switch_bluetooth(card: &Path, on: bool) {
+    if !Miyoo::has_bluetooth() {
+        return;
+    }
+    if on { btkeeper::start(card) } else { btkeeper::stop() }
+}
+
+/// Turn on what the settings say, and the power of the radios off if that is nothing.
+/// Bluetooth first: with it on, turning Wi-Fi off leaves their chip its power.
+pub fn start(card: &Path, settings: &Settings) {
+    switch_bluetooth(card, settings.bluetooth);
+    switch(card, settings.wifi);
+}
+
+/// Turn both off, whatever the settings say.
+pub fn stop(card: &Path) {
+    switch_bluetooth(card, false);
+    switch(card, false);
+}
+
+fn device(device: bluetooth::Device) -> ui::Device {
+    ui::Device {
+        address: device.address,
+        name: device.name,
+        kind: match device.kind {
+            bluetooth::Kind::Headphones => DeviceKind::Headphones,
+            bluetooth::Kind::Controller => DeviceKind::Controller,
+            bluetooth::Kind::Unknown => DeviceKind::Unknown,
+        },
+        link: match device.standing {
+            bluetooth::Standing::New => Link::New,
+            bluetooth::Standing::Saved => Link::Saved,
+            bluetooth::Standing::Connecting => Link::Connecting,
+            bluetooth::Standing::Connected => Link::Connected,
+            bluetooth::Standing::Failed => Link::Failed,
+        },
+    }
 }
 
 fn shown(network: wifi::Network) -> ui::Network {

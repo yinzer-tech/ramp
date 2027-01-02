@@ -1,0 +1,8 @@
+#!/bin/sh
+# Bluetooth in a container: the real bluetoothctl, and RetroArch with two pretend
+# gamepads, but a stand-in for BlueZ (bluez.py), the radio and the sound chip.
+set -eu
+cd "$(dirname "$0")/.."
+test/image
+docker run --rm --privileged --network none -v "$PWD/build/zip:/zip:ro" -v "$PWD/test:/test:ro" \
+	ramp-test python3 /test/bluetooth.py

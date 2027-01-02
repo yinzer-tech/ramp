@@ -5,7 +5,7 @@
 use std::fs::{self, File};
 use std::os::unix::fs::PermissionsExt;
 use std::os::unix::process::CommandExt;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::thread::sleep;
 use std::time::{Duration, Instant, SystemTime};
@@ -15,8 +15,6 @@ use crate::wifi::{self, INTERFACE};
 use crate::{Miyoo, clock};
 
 const FOLDER: &str = "/tmp/yinz";
-/// The keeper's process number. It leads a group with everything it started.
-const RUNNING: &str = "/tmp/yinz/wifi.pid";
 const DHCP: &str = "/tmp/yinz/dhcp.sh";
 /// What udhcpc runs. The stock one may write to the handheld's own storage.
 const DHCP_SCRIPT: &str = r#"#!/bin/sh
@@ -35,35 +33,51 @@ exit 0
 
 /// Turn Wi-Fi on. Returns at once; it takes some seconds to join.
 pub fn start(card: &Path) {
-    stop_programs();
-    let me = env::current_exe().unwrap_or_else(|_| "/proc/self/exe".into());
-    match Command::new(me).arg("wifi").arg(card).current_dir("/").stdin(Stdio::null()).process_group(0).spawn() {
-        Ok(mut keeper) => {
-            if let Err(e) = fs::write(RUNNING, keeper.id().to_string()) {
-                eprintln!("Can't note the Wi-Fi keeper: {e}");
-            }
-            // Or it stays behind as a zombie when it is stopped.
-            std::thread::spawn(move || keeper.wait());
-        }
-        Err(e) => eprintln!("Can't turn on Wi-Fi: {e}"),
-    }
+    halt(wifi::NAME);
+    launch(wifi::NAME, card);
 }
 
 /// Turn Wi-Fi off, and cut the power of its chip: that saves a fifth of the battery.
 pub fn stop() {
-    stop_programs();
+    halt(wifi::NAME);
     Miyoo::wifi_off();
 }
 
-fn stop_programs() {
-    let Some(group) = fs::read_to_string(RUNNING).ok().and_then(|t| t.trim().parse::<libc::pid_t>().ok()) else {
+/// A keeper's process number. It leads a group with everything it started.
+fn noted(name: &str) -> PathBuf {
+    Path::new(FOLDER).join(format!("{name}.pid"))
+}
+
+/// Was this keeper started, and not stopped since?
+pub(crate) fn running(name: &str) -> bool {
+    noted(name).exists()
+}
+
+/// Run `yinz NAME CARD` in the background.
+pub(crate) fn launch(name: &str, card: &Path) {
+    let me = env::current_exe().unwrap_or_else(|_| "/proc/self/exe".into());
+    match Command::new(me).arg(name).arg(card).current_dir("/").stdin(Stdio::null()).process_group(0).spawn() {
+        Ok(mut keeper) => {
+            if let Err(e) = fs::write(noted(name), keeper.id().to_string()) {
+                eprintln!("Can't note the {name} keeper: {e}");
+            }
+            // Or it stays behind as a zombie when it is stopped.
+            std::thread::spawn(move || keeper.wait());
+        }
+        Err(e) => eprintln!("Can't turn on {name}: {e}"),
+    }
+}
+
+/// Stop a keeper and what it started.
+pub(crate) fn halt(name: &str) {
+    let Some(group) = fs::read_to_string(noted(name)).ok().and_then(|t| t.trim().parse::<libc::pid_t>().ok()) else {
         return;
     };
-    let _ = fs::remove_file(RUNNING);
+    let _ = fs::remove_file(noted(name));
     if group <= 1 {
         return;
     }
-    // SAFETY: only sends signals, to the group that `start` made.
+    // SAFETY: only sends signals, to the group that `launch` made.
     let signal = |signal| unsafe { libc::kill(-group, signal) } == 0;
     signal(libc::SIGTERM);
     let start = Instant::now();
@@ -171,12 +185,12 @@ fn set_clock(time: SystemTime) {
 }
 
 /// Is it time to start this program, for the first time or again?
-fn ended(child: &mut Option<Child>, name: &str) -> bool {
+pub(crate) fn ended(child: &mut Option<Child>, name: &str) -> bool {
     match child.as_mut().map(Child::try_wait) {
         None => true,
         Some(Ok(None)) => false,
         Some(ended) => {
-            println!("Wi-Fi: {name} stopped: {ended:?}");
+            println!("{name} stopped: {ended:?}");
             sleep(Duration::from_secs(2));
             true
         }

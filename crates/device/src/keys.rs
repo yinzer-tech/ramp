@@ -74,6 +74,20 @@ impl Pad {
     }
 }
 
+impl Pad {
+    /// The same for a Bluetooth controller. Its sticks can rest at any number, so in
+    /// the menu only its d-pad counts.
+    pub fn other_event(&mut self, kind: u16, code: u16, value: i32) -> impl Iterator<Item = (Key, bool)> + use<> {
+        let counts = kind != EV_ABS || matches!(code, 16 | 17);
+        counts.then(|| self.event(kind, code, value)).into_iter().flatten()
+    }
+
+    /// It went away: let go of what it held.
+    pub fn gone(self) -> impl Iterator<Item = (Key, bool)> {
+        self.pushed.into_iter().flatten().map(|key| (key, false))
+    }
+}
+
 /// The A30's stick, which sends 0xFF, two bytes of no use, x, y and 0xFE.
 /// The same is in retroarch/mini/buttons.c for games.
 #[derive(Default)]
@@ -281,6 +295,16 @@ mod tests {
         assert_eq!(events(&mut pad, 3, 0, 20_000), [(Key::Right, true)]);
         assert_eq!(events(&mut pad, 3, 0, 32_767), [], "still the same push");
         assert_eq!(events(&mut pad, 3, 0, 0), [(Key::Right, false)]);
+    }
+
+    #[test]
+    fn a_bluetooth_controller() {
+        let mut pad = Pad::default();
+        let mut events = |kind, code, value| pad.other_event(kind, code, value).collect::<Vec<_>>();
+        assert_eq!(events(3, 0, 32_768), [], "a stick at rest in the middle of 65535");
+        assert_eq!(events(1, 305, 1), [(Key::A, true)]);
+        assert_eq!(events(3, 16, -1), [(Key::Left, true)]);
+        assert_eq!(pad.gone().collect::<Vec<_>>(), [(Key::Left, false)]);
     }
 
     #[test]

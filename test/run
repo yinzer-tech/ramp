@@ -15,8 +15,8 @@ check format cargo fmt --check & pids="$pids $!"
 	check lint-mini cargo clippy -q -p session -p device --target armv7-unknown-linux-musleabihf -- -D warnings) & pids="$pids $!"
 check package test/package & pids="$pids $!"
 check start test/start & pids="$pids $!"
-# One after the other, as both pretend to be a gamepad.
-(check game test/game && check n64 test/n64 && check psp test/psp) & pids="$pids $!"
+# One after the other, as they pretend to be a gamepad.
+(check game test/game && check n64 test/n64 && check psp test/psp && check bluetooth test/bluetooth) & pids="$pids $!"
 check mini test/mini & pids="$pids $!"
 check a30 test/a30 & pids="$pids $!"
 check wifi test/wifi & pids="$pids $!"

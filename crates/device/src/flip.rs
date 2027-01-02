@@ -2,11 +2,14 @@
 //! effort: a menu without a battery level beats no menu.
 
 use std::fs;
+use std::io;
 use std::io::Write;
 use std::path::Path;
 use std::process::{Command, Stdio};
+use std::thread;
+use std::time::{Duration, Instant};
 
-use crate::write;
+use crate::{btkeeper, keeper, wifi, write};
 
 pub struct Flip;
 
@@ -72,6 +75,7 @@ impl Flip {
     /// Set the volume, 0 to 20, and choose the speaker or headphones.
     pub fn set_volume(level: u8) {
         mixer(&route_script(level, Self::headphones()));
+        btkeeper::set_volume(level);
     }
 
     /// From one volume to another without the short silence of `set_volume`.
@@ -80,6 +84,7 @@ impl Flip {
             return Self::set_volume(to);
         }
         mixer(&format!("cset numid=5 {}\n", loudness(to)));
+        btkeeper::set_volume(to);
     }
 
     /// Sleep until the power button or lid wakes it. Says whether it slept.
@@ -88,16 +93,53 @@ impl Flip {
         write("/sys/power/state", "mem")
     }
 
-    /// Bluetooth shares the chip, but nothing uses that yet.
-    pub fn wifi_power(on: bool) {
-        write("/sys/class/rkwifi/wifi_power", if on { "1" } else { "0" });
+    pub fn wifi_on() {
+        radio_power(true);
     }
 
-    /// Undo a software block, which the chip can come up with.
-    pub fn unblock_wifi() {
+    pub fn wifi_off() {
+        // Bluetooth is on the same chip.
+        if keeper::running(btkeeper::NAME) {
+            let _ = Command::new("ifconfig").args([wifi::INTERFACE, "down"]).stderr(Stdio::null()).status();
+        } else {
+            radio_power(false);
+        }
+    }
+
+    pub fn bluetooth_on() -> io::Result<()> {
+        radio_power(true);
+        if !Path::new("/sys/module/rtk_btusb").exists() {
+            Command::new("insmod").arg("/lib/modules/rtk_btusb.ko").status()?;
+        }
+        let start = Instant::now();
+        while Self::bluetooth_works().is_err() {
+            if start.elapsed() > Duration::from_secs(15) {
+                return Self::bluetooth_works();
+            }
+            thread::sleep(Duration::from_millis(200));
+        }
+        Self::unblock("bluetooth");
+        Ok(())
+    }
+
+    /// Call after the keeper has stopped.
+    pub fn bluetooth_off() {
+        let _ = Command::new("hciconfig").args(["hci0", "down"]).stderr(Stdio::null()).status();
+        if !keeper::running(wifi::NAME) {
+            radio_power(false);
+        }
+    }
+
+    pub fn bluetooth_works() -> io::Result<()> {
+        let there = Path::new("/sys/class/bluetooth/hci0").exists();
+        if there { Ok(()) } else { Err(io::Error::other("the radio isn't there")) }
+    }
+
+    /// Undo a software block, which the chip can come up with. Wi-Fi is "wlan".
+    pub fn unblock(radio: &str) {
         for switch in fs::read_dir("/sys/class/rfkill").into_iter().flatten().flatten() {
             let switch = switch.path();
-            if fs::read_to_string(switch.join("type")).is_ok_and(|t| t.trim() == "wlan") {
+            if fs::read_to_string(switch.join("type")).is_ok_and(|t| t.trim() == radio) {
                 write(&switch.join("soft").to_string_lossy(), "0");
             }
         }
@@ -113,6 +155,11 @@ impl Flip {
     pub fn firmware() -> String {
         fs::read_to_string("/usr/miyoo/version").unwrap_or_default().trim().to_owned()
     }
+}
+
+/// The chip that has both Wi-Fi and Bluetooth.
+fn radio_power(on: bool) {
+    write("/sys/class/rkwifi/wifi_power", if on { "1" } else { "0" });
 }
 
 fn loudness(level: u8) -> u32 {
