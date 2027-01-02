@@ -6,20 +6,70 @@ the handheld is back to stock. On screen it is called **Yinz**.
 
 For the Flip and Flip V2, Mini, Mini Plus, Mini Flip and A30.
 
-**Being tested.** It works on a Flip V2, Mini, Mini Plus and A30. The Mini Flip is not tried on a
-real one yet, and neither are Neo Geo and Nintendo 64 games.
+It works on a Flip V2, Mini, Mini Plus and A30. The Mini Flip and Neo Geo games are not tried on a
+real one yet.
 
-## Put it on a card
+## Install
 
-1. Format a card as FAT32 (called MS-DOS (FAT) on a Mac). The handhelds can't read exFAT.
-2. Unpack onto it, with the card's own name in place of CARD. Use this command, not
-   Finder, which hides one of the folders:
+You need a microSD card and a computer with a card reader. Use a spare card, and keep the one that
+is in the handheld now: putting it back brings back what you had.
 
-       unzip -o build/ramp.zip -d /Volumes/CARD
+### 1. Format the card
 
-   The same command updates a card. Games and saves stay as they are.
+This erases it. It must be FAT32, because the handhelds can't read exFAT.
 
-3. Copy games into `Roms`, eject the card, and switch the handheld on with it in.
+- **Mac:** in Disk Utility, choose View, Show All Devices, and pick the card itself. Erase it
+  as MS-DOS (FAT) with the scheme Master Boot Record.
+- **Windows:** right-click the card, Format, FAT32. If FAT32 isn't offered, which is usual above 32 GB, use
+  a free tool such as [Rufus](https://rufus.ie), set to Non bootable and FAT32.
+
+### 2. Copy Yinz onto it
+
+Download `ramp.zip` from the newest [release](https://github.com/yinzer-tech/ramp/releases). One
+download fits every handheld.
+
+- **Mac:** use Terminal, with the card's own name in place of CARD:
+
+      unzip -o ~/Downloads/ramp.zip -d "/Volumes/CARD"
+
+  Safari may have unpacked the download already. If there is a folder `ramp` instead of the zip:
+
+      cp -R ~/Downloads/ramp/. "/Volumes/CARD"
+
+- **Windows:** right-click `ramp.zip`, Extract All, and choose the card itself, not a folder on it.
+
+**Don't miss the hidden folder.** `.tmp_update` starts Yinz on most of the handhelds, and Finder
+doesn't show it, so it is easily left behind. Press Shift-Command-. (full stop) in Finder to see it.
+The card itself should hold `.tmp_update`, `miyoo355`, `Yinz`, `Roms`, `Bios` and `Apps`.
+
+### 3. Add games and start
+
+Copy games into the folders in `Roms`, listed under [Games](#games). Eject the card, and with the
+handheld switched off, put it in and switch on.
+
+**Flip and Flip V2.** Put the card in the right slot and leave the left one empty. These are the only ones
+with Nintendo 64, PSP and Bluetooth.
+
+**Mini Plus and Mini Flip.** Nothing special. The Mini Flip is not tried on a real one yet.
+
+**Mini.** It has no Wi-Fi, so games and new versions are always copied on a computer. Volume and
+brightness are on other buttons: see [Buttons](#buttons).
+
+**A30.** Nothing special.
+
+### If the handheld's own menu opens instead
+
+Almost always, `.tmp_update` is missing or everything went into a folder on the card. Do step 2
+again. It doesn't touch games or saves.
+
+### New versions
+
+With Wi-Fi, use [Check for Updates](#updates). Without, do step 2 again with the new download. Games
+and saves stay as they are.
+
+### Removing it
+
+Switch off and take the card out. Nothing was written to the handheld.
 
 ## Games
 
@@ -98,7 +148,7 @@ name, or that hide their name are not supported.
 
 ## Bluetooth
 
-For the Flip and Flip V2. Not tested on a real one yet.
+For the Flip and Flip V2.
 
 Turn it on in Settings, put the headphones or controller in pairing mode, and press A on it in
 the list. From then on it connects by itself. X forgets it. Like Wi-Fi, it uses the battery, and
